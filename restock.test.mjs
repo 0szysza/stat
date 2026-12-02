@@ -1,6 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calculateRestock, calculateRestockSchedule } from "./restock.mjs";
+import { calculateRestock, calculateRestockSchedule, restoreRestockStart } from "./restock.mjs";
+
+test("restock recordings preserve their timestamp across the old and new settings", () => {
+  const first = "2026-12-02T18:00:00.000Z";
+  const second = "2026-12-02T19:00:00.000Z";
+  assert.equal(restoreRestockStart({ recordedAt: first }).toISOString(), first);
+  assert.equal(restoreRestockStart({ mode: "now", nowStart: first, selectedStart: second }).toISOString(), first);
+  assert.equal(restoreRestockStart({ mode: "time", nowStart: first, selectedStart: second }).toISOString(), second);
+  assert.equal(restoreRestockStart({ recordedAt: null }), null);
+});
 
 test("adds a shop countdown across multiple days", () => {
   const result = calculateRestock(new Date("2026-11-11T20:30:00Z"), {days:"2",hours:"14",minutes:"12"});
