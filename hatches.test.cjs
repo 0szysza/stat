@@ -63,3 +63,22 @@ test("an intentionally empty saved account list is not repopulated from old stat
   assert.equal(state.activeId, 7);
   assert.deepEqual(state.profiles[0].restock, {});
 });
+
+test("re-adding an archived name after reload restores all stats and its restock", async () => {
+  const { loadProfiles, profileStorageKey, addProfile, archiveProfile } = await import("./profile-state.mjs");
+  const state = { activeId: null, nextId: 1, profiles: [] };
+  const profile = addProfile(state, "0Szysza");
+  profile.stats = { bubble: { option: "duration", interval: { amount: "650B", minutes: "10" } } };
+  profile.restock = { minutes: "30", cycle: { hours: "2" } };
+  assert.equal(archiveProfile(state, profile), true);
+  assert.equal(archiveProfile(state, profile), false);
+  assert.equal(state.profiles.length, 0);
+  assert.equal(state.activeId, null);
+  const reloaded = loadProfiles(storage({ [profileStorageKey]: state }));
+  const restored = addProfile(reloaded, "0szysza");
+  assert.equal(restored.id, profile.id);
+  assert.deepEqual(restored.stats, profile.stats);
+  assert.deepEqual(restored.restock, profile.restock);
+  assert.equal(reloaded.activeId, profile.id);
+  assert.equal(reloaded.archivedProfiles.length, 0);
+});

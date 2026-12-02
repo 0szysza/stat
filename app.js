@@ -2,13 +2,12 @@ import { createNumberControls } from "./number-controls.mjs";
 import { createDatePicker } from "./date-picker.mjs";
 import { formatAmount, parseAmount, stepAmount } from "./amounts.mjs";
 import { byId, dateTimeFormat, readDate, setDateValue, timeFormat, validDate } from "./dashboard-ui.mjs";
-import { addProfile, loadProfiles, metrics, profileStorageKey } from "./profile-state.mjs";
+import { addProfile, archiveProfile, loadProfiles, metrics, profileStorageKey } from "./profile-state.mjs";
 import { createStatPanel } from "./stat-panel.mjs";
 import { createRestockPanel } from "./restock.js";
 import { calculateRestock, calculateRestockSchedule } from "./restock.mjs";
-import { getRobloxAvatar } from "./roblox-avatar.mjs";
+import { getRobloxAvatar, proxiedAvatarImage } from "./roblox-avatar.mjs";
 
-const missingSummary = "—";
 const summaryNumber = new Intl.NumberFormat("en-US", { maximumFractionDigits: 6 });
 const displayAmount = value => value >= 1000 ? formatAmount(value)
   : value > 0 && value < 0.000001 ? String(value) : summaryNumber.format(value);
@@ -25,6 +24,7 @@ try {
 const state = loadProfiles(storage);
 let activeProfile;
 let editorMode;
+let profileToRemove;
 let restockPreviews = [];
 const { init: initNumberControls } = createNumberControls({
   isAmountInput: input => input.hasAttribute("data-stat-amount"),
@@ -55,7 +55,7 @@ function persist() {
 function render() {
   const now = new Date();
   if (!activeProfile) {
-    for (const { settings, element } of restockPreviews) renderRestockPreview(settings, element, now);
+    for (const { settings, element } of restockPreviews) renderRestockPreview(restockDate(settings, now), element, now);
     return;
   }
   for (const panel of panels) panel.render(now);
@@ -69,7 +69,7 @@ function update() {
   render();
 }
 
-function statPreview(values, config, includeTarget = false) {
+function statPreview(values, config) {
   if (!values) return null;
   const readAmount = value => config.shortcuts ? parseAmount(value) : Number(value || NaN);
   const amount = readAmount(values.amount);
@@ -82,24 +82,25 @@ function statPreview(values, config, includeTarget = false) {
   if (Number.isFinite(current) && current > 0) {
     return { text: displayAmount(current), detail: `${displayAmount(current)} starting ${config.unit}` };
   }
-  const target = includeTarget ? readAmount(values.target) : NaN;
+  const target = readAmount(values.target);
   return Number.isFinite(target) && target >= 0
     ? { text: `Goal: ${displayAmount(target)}`, detail: `Target: ${displayAmount(target)} ${config.unit}` }
     : null;
 }
 
-function renderRestockPreview(settings, element, now) {
+function restockDate(settings, now) {
   const start = validDate(settings.mode === "time" ? settings.selectedStart : settings.nowStart);
   const first = hasRestockDuration(settings) ? calculateRestock(start, settings) : null;
   const schedule = first?.resetAt && hasRestockDuration(settings.cycle) ? calculateRestockSchedule(first, settings.cycle, now) : null;
-  const date = schedule?.upcoming[0] ?? first?.resetAt;
-  let text = missingSummary;
-  if (date) {
-    const format = date.toDateString() === now.toDateString() ? timeFormat : shortRestockDate;
-    text = date <= now ? "Restocked" : `~${format.format(date)}`;
-  }
+  return schedule?.upcoming[0] ?? first?.resetAt;
+}
+
+function renderRestockPreview(date, element, now) {
+  if (!date) return;
+  const format = date.toDateString() === now.toDateString() ? timeFormat : shortRestockDate;
+  const text = date <= now ? "Restocked" : `~${format.format(date)}`;
   if (element.textContent !== text) element.textContent = text;
-  element.title = date ? dateTimeFormat.format(date) : "No restock time saved";
+  element.title = dateTimeFormat.format(date);
 }
 
 function tileStat(label, text, detail) {
@@ -129,6 +130,7 @@ function createProfileBadge(profile) {
     image.alt = "";
     image.referrerPolicy = "no-referrer";
     image.addEventListener("load", () => badge.replaceChildren(image), { once: true });
+    image.addEventListener("error", () => { image.src = proxiedAvatarImage(url); }, { once: true });
     image.src = url;
   });
   return badge;
@@ -145,6 +147,8 @@ function renderAccounts() {
   restockPreviews = [];
   const now = new Date();
   selector.replaceChildren(...state.profiles.map(profile => {
+    const row = document.createElement("div");
+    row.className = "profile-row";
     const button = document.createElement("button");
     button.type = "button";
     button.className = "profile-tile";
@@ -162,29 +166,39 @@ function renderAccounts() {
     for (const [key, config] of Object.entries(metrics)) {
       const stat = profile.stats[key];
       const goal = stat?.option === "goal";
-      const isHatches = key === "hatches";
-      const preview = statPreview(stat?.[goal ? "goal" : "interval"], config, isHatches)
-        || (isHatches ? statPreview(stat?.[goal ? "interval" : "goal"], config, true) : null);
-      if (isHatches && !preview) continue;
-      const { element } = tileStat(config.label, preview?.text ?? missingSummary, preview?.detail ?? "No pace or starting count saved");
-      if (isHatches) stats.classList.add("profile-tile__stats--with-hatches");
-      stats.append(element);
+      const preview = statPreview(stat?.[goal ? "goal" : "interval"], config)
+        || statPreview(stat?.[goal ? "interval" : "goal"], config);
+      if (preview) stats.append(tileStat(config.label, preview.text, preview.detail).element);
     }
-    const restockStat = tileStat("Shop restock", missingSummary);
-    restockStat.element.classList.add("profile-tile__stat--restock");
-    stats.append(restockStat.element);
-    restockPreviews.push({ settings: profile.restock, element: restockStat.value });
-    renderRestockPreview(profile.restock, restockStat.value, now);
-    button.append(stats);
+    const nextRestock = restockDate(profile.restock, now);
+    if (nextRestock) {
+      const restockStat = tileStat("Shop restock", "");
+      restockStat.element.classList.add("profile-tile__stat--restock");
+      stats.append(restockStat.element);
+      restockPreviews.push({ settings: profile.restock, element: restockStat.value });
+      renderRestockPreview(nextRestock, restockStat.value, now);
+    }
+    if (stats.childElementCount) {
+      stats.style.setProperty("--stat-count", String(stats.childElementCount));
+      button.append(stats);
+      button.setAttribute("aria-describedby", stats.id);
+    }
     button.setAttribute("aria-labelledby", label.id);
-    button.setAttribute("aria-describedby", stats.id);
     button.setAttribute("aria-controls", "profile-dashboard");
     button.addEventListener("click", () => openProfile(profile.id));
-    return button;
+
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "profile-trash";
+    remove.setAttribute("aria-label", `Remove ${profile.name}`);
+    remove.title = "Remove account";
+    remove.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#icon-trash"></use></svg>';
+    remove.addEventListener("click", () => openEditor("delete", profile));
+    row.append(button, remove);
+    return row;
   }));
   selector.hidden = !state.profiles.length;
   byId("profile-empty").hidden = Boolean(state.profiles.length);
-  byId("profile-delete-overview").disabled = !state.profiles.length;
 }
 
 function showView(id, { focus = false } = {}) {
@@ -229,56 +243,32 @@ function returnToAccounts() {
 
 const editor = byId("profile-editor");
 const name = byId("profile-name");
-const deleteSelect = byId("profile-delete-select");
-const selectedForDeletion = () => activeProfile ?? state.profiles.find(profile => String(profile.id) === deleteSelect.value);
 
-function syncDeleteMessage() {
-  const profile = selectedForDeletion();
-  const message = byId("profile-delete-message");
-  message.hidden = !profile;
-  message.textContent = profile ? `Delete "${profile.name}" and its saved stats?` : "";
-  byId("profile-confirm").disabled = !profile;
-}
-
-function openEditor(mode) {
+function openEditor(mode, profile) {
   editorMode = mode;
+  profileToRemove = profile;
   const deleting = mode === "delete";
-  byId("profile-editor-title").textContent = {add: "Add account", rename: "Rename account", delete: "Delete account"}[mode];
-  byId("profile-confirm").textContent = {add: "Add account", rename: "Save name", delete: "Delete account"}[mode];
+  byId("profile-editor-title").textContent = {add: "Add account", rename: "Rename account", delete: "Remove account"}[mode];
+  byId("profile-confirm").textContent = {add: "Add account", rename: "Save name", delete: "Remove"}[mode];
   byId("profile-name-field").hidden = deleting;
-  const chooseAccount = deleting && !activeProfile;
-  byId("profile-delete-field").hidden = !chooseAccount;
-  deleteSelect.required = chooseAccount;
-  byId("profile-delete-message").hidden = true;
-  byId("profile-confirm").disabled = false;
-  if (chooseAccount) {
-    deleteSelect.replaceChildren(new Option("Select an account", ""), ...state.profiles.map((profile, index) => {
-      const duplicateName = state.profiles.some(other => other !== profile && other.name === profile.name);
-      return new Option(duplicateName ? `${profile.name} (account ${index + 1})` : profile.name, String(profile.id));
-    }));
-    deleteSelect.value = "";
-  }
-  if (deleting) syncDeleteMessage();
+  const message = byId("profile-delete-message");
+  message.hidden = !deleting;
+  if (deleting) message.textContent = `Remove “${profile.name}” from the list? Add the same name again to restore its saved stats.`;
   name.required = !deleting;
   name.value = mode === "rename" ? activeProfile.name : "";
   editor.showModal();
-  (chooseAccount ? deleteSelect : deleting ? byId("profile-cancel") : name).focus();
+  (deleting ? byId("profile-cancel") : name).focus();
   if (!deleting) name.select();
 }
 
 byId("profile-add").addEventListener("click", () => openEditor("add"));
 byId("profile-back").addEventListener("click", returnToAccounts);
 byId("profile-rename").addEventListener("click", () => openEditor("rename"));
-byId("profile-delete").addEventListener("click", () => openEditor("delete"));
-byId("profile-delete-overview").addEventListener("click", () => openEditor("delete"));
-deleteSelect.addEventListener("change", syncDeleteMessage);
 byId("profile-cancel").addEventListener("click", () => editor.close());
 byId("profile-form").addEventListener("submit", event => {
   event.preventDefault();
   const normalized = name.value.trim().replace(/\s+/g, " ");
   if (editorMode !== "delete" && !normalized) return name.focus();
-  const deletedProfile = editorMode === "delete" ? selectedForDeletion() : null;
-  if (editorMode === "delete" && !deletedProfile) return;
   editor.close();
   if (editorMode === "add") {
     openProfile(addProfile(state, normalized).id);
@@ -286,16 +276,10 @@ byId("profile-form").addEventListener("submit", event => {
     activeProfile.name = normalized;
     renderProfileTitle(activeProfile);
     persist();
-  } else {
-    state.profiles.splice(state.profiles.indexOf(deletedProfile), 1);
-    if (state.activeId === deletedProfile.id) state.activeId = state.profiles[0]?.id ?? null;
+  } else if (archiveProfile(state, profileToRemove)) {
     persist();
-    if (activeProfile) {
-      returnToAccounts();
-    } else {
-      renderAccounts();
-      if (!state.profiles.length) byId("profile-add").focus();
-    }
+    renderAccounts();
+    byId("profile-add").focus();
   }
 });
 
