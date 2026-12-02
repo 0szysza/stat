@@ -331,7 +331,7 @@ h1,h2,h3,p{margin:0}
 #profile-empty { margin-top:14px; }
 .dashboard-section { margin-top:27px; }
 .dashboard-section__heading { margin-bottom:12px; }
-.dashboard-card__header { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.dashboard-card__header { min-height:26px; padding-right:52px; }
 .dashboard-card__fields { display:grid; min-width:0; gap:13px; margin:0; padding:0; border:0; }
 .dashboard-card.is-disabled { border-color:#20263c; background:#101322; }
 .dashboard-card.is-disabled .dashboard-card__fields,
@@ -339,10 +339,11 @@ h1,h2,h3,p{margin:0}
 .dashboard-card.is-disabled[inert] { opacity:.58; }
 .dashboard-card__fields:disabled :is(button,input,label) { cursor:not-allowed; }
 .account-metric-toggle {
-  position:relative;
+  position:absolute;
+  top:9px;
+  right:9px;
   display:grid;
   place-items:center;
-  flex:none;
   width:52px;
   height:32px;
   cursor:pointer;
@@ -353,7 +354,7 @@ h1,h2,h3,p{margin:0}
   width:48px;
   height:26px;
   border:1px solid #41758f;
-  border-radius:999px;
+  border-radius:7px;
   background:#1b2c40;
   pointer-events:none;
 }
@@ -363,7 +364,7 @@ h1,h2,h3,p{margin:0}
   inset:3px auto auto 3px;
   width:18px;
   height:18px;
-  border-radius:50%;
+  border-radius:5px;
   background:#a5efff;
 }
 .account-metric-toggle input:checked + .account-metric-toggle__track { border-color:#344760; background:#162235; }
