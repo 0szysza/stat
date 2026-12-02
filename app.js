@@ -61,34 +61,58 @@ function renderAccounts() {
   selector.replaceChildren(...state.profiles.map(profile => {
     const button = document.createElement("button");
     button.type = "button";
-    button.className = "dashboard-button profile-button";
+    button.className = "profile-tile";
     button.dataset.profileId = profile.id;
-    button.textContent = profile.name;
-    button.setAttribute("aria-pressed", String(profile === activeProfile));
+    button.innerHTML = '<span class="profile-tile__icon"><svg class="icon" aria-hidden="true"><use href="#icon-user"></use></svg></span>';
+    const label = document.createElement("span");
+    label.textContent = profile.name;
+    button.append(label);
     button.setAttribute("aria-controls", "profile-dashboard");
-    button.addEventListener("click", () => {
-      if (profile === activeProfile) return;
-      selectProfile(profile.id);
-      byId("profile-list").querySelector('[aria-pressed="true"]').focus();
-    });
+    button.addEventListener("click", () => openProfile(profile.id));
     return button;
   }));
+  selector.hidden = !state.profiles.length;
+  byId("profile-empty").hidden = Boolean(state.profiles.length);
 }
 
-function selectProfile(id) {
+function showView(id, { focus = false } = {}) {
   closeDatePicker();
-  activeProfile = state.profiles.find(profile => profile.id === id) || state.profiles[0];
-  state.activeId = activeProfile?.id ?? null;
+  const previousId = activeProfile?.id;
+  activeProfile = state.profiles.find(profile => profile.id === id);
+  byId("accounts-overview").hidden = Boolean(activeProfile);
   byId("profile-dashboard").hidden = !activeProfile;
-  byId("profile-empty").hidden = Boolean(activeProfile);
-  byId("profile-actions").hidden = !activeProfile;
-  renderAccounts();
-  if (activeProfile) {
-    for (const panel of panels) panel.restore(activeProfile.stats);
-    restock.restore(activeProfile.restock);
+  if (!activeProfile) {
+    renderAccounts();
+    if (focus) {
+      const previousTile = byId("profile-list").querySelector(`[data-profile-id="${previousId}"]`);
+      (previousTile || byId("accounts-title")).focus({ preventScroll: true });
+    }
+    return;
   }
+
+  byId("profile-title").textContent = activeProfile.name;
+  state.activeId = activeProfile.id;
+  for (const panel of panels) panel.restore(activeProfile.stats);
+  restock.restore(activeProfile.restock);
   persist();
   render();
+  if (focus) byId("profile-title").focus({ preventScroll: true });
+}
+
+function openProfile(id) {
+  history.pushState({ statsAccountId: id, statsFromOverview: true }, "");
+  showView(id, { focus: true });
+  window.scrollTo(0, 0);
+}
+
+function returnToAccounts() {
+  if (history.state?.statsFromOverview) {
+    history.back();
+  } else {
+    history.replaceState({ statsAccountId: null }, "");
+    showView(null, { focus: true });
+    window.scrollTo(0, 0);
+  }
 }
 
 const editor = byId("profile-editor");
@@ -110,6 +134,7 @@ function openEditor(mode) {
 }
 
 byId("profile-add").addEventListener("click", () => openEditor("add"));
+byId("profile-back").addEventListener("click", returnToAccounts);
 byId("profile-rename").addEventListener("click", () => openEditor("rename"));
 byId("profile-delete").addEventListener("click", () => openEditor("delete"));
 byId("profile-cancel").addEventListener("click", () => editor.close());
@@ -117,17 +142,19 @@ byId("profile-form").addEventListener("submit", event => {
   event.preventDefault();
   const normalized = name.value.trim().replace(/\s+/g, " ");
   if (editorMode !== "delete" && !normalized) return name.focus();
-  let selected = activeProfile?.id;
-  if (editorMode === "add") selected = addProfile(state, normalized).id;
-  if (editorMode === "rename") activeProfile.name = normalized;
-  if (editorMode === "delete") {
-    const index = state.profiles.indexOf(activeProfile);
-    state.profiles.splice(index, 1);
-    selected = state.profiles[Math.min(index, state.profiles.length - 1)]?.id;
-  }
   editor.close();
-  selectProfile(selected);
-  (byId("profile-list").querySelector('[aria-pressed="true"]') || byId("profile-add")).focus();
+  if (editorMode === "add") {
+    openProfile(addProfile(state, normalized).id);
+  } else if (editorMode === "rename") {
+    activeProfile.name = normalized;
+    byId("profile-title").textContent = normalized;
+    persist();
+  } else {
+    state.profiles.splice(state.profiles.indexOf(activeProfile), 1);
+    state.activeId = state.profiles[0]?.id ?? null;
+    persist();
+    returnToAccounts();
+  }
 });
 
 const toolMenu = document.querySelector(".tool-menu");
@@ -142,8 +169,16 @@ toolMenu.addEventListener("keydown", event => {
   }
 });
 
-selectProfile(state.activeId);
-if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+window.addEventListener("popstate", event => showView(event.state?.statsAccountId, { focus: true }));
+const legacyTarget = ["#hatches", "#bubble", "#rebirth", "#shop-restock"].includes(location.hash)
+  ? byId(location.hash.slice(1)) : null;
+if (!Object.hasOwn(history.state ?? {}, "statsAccountId")) {
+  const id = legacyTarget ? state.activeId ?? state.profiles[0]?.id : null;
+  history.replaceState({ statsAccountId: id }, "");
+}
+showView(history.state.statsAccountId);
+if (activeProfile) legacyTarget?.scrollIntoView();
+persist();
 setInterval(render, 1000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) render(); });
 window.addEventListener("pageshow", render);

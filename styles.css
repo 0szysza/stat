@@ -172,7 +172,7 @@ h1,h2,h3,p{margin:0}
   .field input { font-size:16px; }
 }
 
-.profile-header__title,.profile-header__row,.dashboard-section__heading {
+.profile-header__title,.dashboard-section__heading {
   display:flex;
   align-items:center;
   justify-content:space-between;
@@ -180,8 +180,44 @@ h1,h2,h3,p{margin:0}
   gap:10px;
 }
 .profile-header h1 { font-size:clamp(25px,4vw,32px); letter-spacing:-.03em; }
-.profile-header__row { margin-top:14px; padding:10px; border:1px solid #262d4a; border-radius:12px; background:#15192d; }
-.profile-list,.profile-actions,.profile-editor__actions { display:flex; flex-wrap:wrap; gap:7px; min-width:0; }
+.profile-header h1:focus-visible { outline:none; }
+.profile-list {
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));
+  gap:14px;
+  margin-top:20px;
+}
+.profile-tile {
+  display:flex;
+  align-items:center;
+  gap:14px;
+  min-width:0;
+  min-height:98px;
+  padding:16px;
+  border:1px solid #303a55;
+  border-radius:12px;
+  background:#15192d;
+  color:#f1f5f9;
+  font-size:17px;
+  font-weight:700;
+  text-align:left;
+  overflow-wrap:anywhere;
+  cursor:pointer;
+  transition:background .15s,border-color .15s;
+}
+.profile-tile:hover { border-color:#4c8198; background:#1b263b; }
+.profile-tile__icon {
+  display:grid;
+  place-items:center;
+  flex:none;
+  width:44px;
+  height:44px;
+  border-radius:9px;
+  background:#203b4d;
+  color:#a5efff;
+}
+.profile-tile__icon .icon { width:21px; height:21px; }
+.profile-actions,.profile-editor__actions { display:flex; flex-wrap:wrap; gap:7px; min-width:0; }
 .profile-actions { margin-left:auto; }
 .dashboard-button {
   min-height:36px;
@@ -196,8 +232,10 @@ h1,h2,h3,p{margin:0}
   cursor:pointer;
 }
 .dashboard-button:hover { border-color:#64748b; color:#fff; }
-.profile-button { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.profile-button[aria-pressed=true],.dashboard-button--primary { border-color:#4c8198; background:#203b4d; color:#a5efff; }
+.dashboard-button--primary { border-color:#4c8198; background:#203b4d; color:#a5efff; }
+.profile-back { display:inline-flex; align-items:center; gap:7px; }
+.profile-detail-title { margin-top:14px; }
+.profile-detail-title h1 { min-width:0; overflow-wrap:anywhere; }
 #profile-delete:hover { border-color:#e17295; color:#ffb5ce; }
 #profile-empty { margin-top:14px; }
 .dashboard-section { margin-top:27px; }
