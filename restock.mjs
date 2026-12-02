@@ -20,3 +20,25 @@ export function calculateRestock(start, fields) {
   }
   return { resetAt: new Date(resetMs), durationMs };
 }
+
+export function calculateRestockSchedule(first, cycleFields, now = new Date()) {
+  const firstMs = first.resetAt.getTime();
+  const cycle = calculateRestock(new Date(0), cycleFields);
+  if (cycle.error) return cycle;
+  if (cycle.durationMs === 0) return { error: "The restock interval must be above zero." };
+
+  const elapsed = now.getTime() - firstMs;
+  const cycles = elapsed < 0 ? 0 : Math.floor(elapsed / cycle.durationMs) + 1;
+  const nextMs = firstMs + cycles * cycle.durationMs;
+  const upcoming = [];
+  for (let index = 0; index < 5; index += 1) {
+    const date = new Date(nextMs + index * cycle.durationMs);
+    if (!Number.isFinite(date.getTime())) break;
+    upcoming.push(date);
+  }
+  if (!upcoming.length) return { error: "The next restock is out of range." };
+  return {
+    upcoming,
+    startMs: cycles ? nextMs - cycle.durationMs : firstMs - first.durationMs,
+  };
+}
