@@ -70,6 +70,7 @@ test("re-adding an archived name after reload restores all stats and its restock
   const profile = addProfile(state, "0Szysza");
   profile.stats = { bubble: { option: "duration", interval: { amount: "650B", minutes: "10" } } };
   profile.restock = { minutes: "30", cycle: { hours: "2" } };
+  profile.darkMarketRestock = { minutes: "15", cycle: { hours: "1" } };
   assert.equal(archiveProfile(state, profile), true);
   assert.equal(archiveProfile(state, profile), false);
   assert.equal(state.profiles.length, 0);
@@ -79,6 +80,7 @@ test("re-adding an archived name after reload restores all stats and its restock
   assert.equal(restored.id, profile.id);
   assert.deepEqual(restored.stats, profile.stats);
   assert.deepEqual(restored.restock, profile.restock);
+  assert.deepEqual(restored.darkMarketRestock, profile.darkMarketRestock);
   assert.equal(reloaded.activeId, profile.id);
   assert.equal(reloaded.archivedProfiles.length, 0);
 });

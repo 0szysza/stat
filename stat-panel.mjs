@@ -24,10 +24,14 @@ export function createStatPanel(key, { label, unit, shortcuts, option: defaultOp
   inputCard.setAttribute("aria-labelledby", `${key}-heading`);
   inputCard.innerHTML = `
     <h3 id="${key}-heading">${label}</h3>
-    <div class="field">
-      <label for="${key}-option">Calculation</label>
-      <select id="${key}-option">${Object.entries(options).map(([name, text]) => `<option value="${name}">${text}</option>`).join("")}</select>
-    </div>
+    <fieldset class="calculation-options" id="${key}-option">
+      <legend>Calculation</legend>
+      <div class="calculation-options__choices">
+        ${Object.entries(options).map(([name, text]) => `<label class="calculation-option">
+          <input type="radio" name="${key}-option" value="${name}"><span>${text}</span>
+        </label>`).join("")}
+      </div>
+    </fieldset>
     <div class="dashboard-fields">
       ${amountInput("current", `Starting ${unit}`)}
       <div id="${key}-target-field">${amountInput("target", "Target")}</div>
@@ -37,7 +41,7 @@ export function createStatPanel(key, { label, unit, shortcuts, option: defaultOp
       <span class="pace-fields__per" aria-hidden="true">per</span>
       <div class="field"><label for="${key}-minutes">Minutes</label><input id="${key}-minutes" type="number" min="0.01" step="any" inputmode="decimal"></div>
     </div>
-    ${dateField(`${key}-snapshot`, "Counts recorded at")}
+    <div id="${key}-snapshot-field">${dateField(`${key}-snapshot`, "Counts recorded at")}</div>
     <div class="dashboard-fields" id="${key}-duration-fields">
       <div class="field"><label for="${key}-hours">Hours</label><input id="${key}-hours" type="number" min="0" step="any" inputmode="decimal"></div>
       <div class="field"><label for="${key}-intervalMinutes">Minutes</label><input id="${key}-intervalMinutes" type="number" min="0" max="59" step="1" inputmode="numeric"></div>
@@ -49,10 +53,11 @@ export function createStatPanel(key, { label, unit, shortcuts, option: defaultOp
   resultCard.setAttribute("aria-labelledby", `${key}-result-heading`);
   resultCard.innerHTML = `
     <h3 id="${key}-result-heading">${label}</h3>
-    <p class="dashboard-placeholder" id="${key}-placeholder">Enter a pace and calculation inputs above.</p>
+    <p class="dashboard-placeholder" id="${key}-placeholder">—</p>
     <div id="${key}-result" hidden>
-      <div class="progress-line"><span id="${key}-progress-label"></span><strong id="${key}-percent"></strong></div>
-      <div class="progress-inspector">
+      <div id="${key}-progress">
+        <div class="progress-line"><span id="${key}-progress-label"></span><strong id="${key}-percent"></strong></div>
+        <div class="progress-inspector">
         <div class="progress-track" id="${key}-track" role="progressbar" tabindex="0" aria-label="${label} progress" aria-description="Hover, tap or use the arrow keys to inspect progress" aria-describedby="${key}-tooltip" aria-valuemin="0" aria-valuemax="100"><span id="${key}-bar"></span></div>
         <span class="progress-hover-marker" id="${key}-marker" hidden aria-hidden="true"></span>
         <div class="progress-tooltip" id="${key}-tooltip" role="tooltip" hidden>
@@ -60,11 +65,12 @@ export function createStatPanel(key, { label, unit, shortcuts, option: defaultOp
           <div class="progress-tooltip__row"><span>At this point</span><strong id="${key}-point-time"></strong></div>
           <div class="progress-tooltip__row" id="${key}-point-gain-row"><span>Gained</span><strong id="${key}-point-gain"></strong></div>
         </div>
+        </div>
       </div>
       <div class="eta-block"><span id="${key}-eta-label"></span><strong id="${key}-eta"></strong><small id="${key}-eta-date"></small></div>
       <div class="stat-grid">
         <div class="stat"><span id="${key}-remaining-label"></span><strong id="${key}-remaining"></strong></div>
-        <div class="stat"><span>Time left</span><strong id="${key}-time-left"></strong></div>
+        <div class="stat"><span id="${key}-time-left-label">Time left</span><strong id="${key}-time-left"></strong></div>
         <div class="stat stat--wide"><span>Estimated now</span><strong id="${key}-projected"></strong></div>
       </div>
     </div>
@@ -97,8 +103,9 @@ export function createStatPanel(key, { label, unit, shortcuts, option: defaultOp
     const fallbackEnd = new Date(snapshot.getTime() + (Number.isFinite(duration) && duration > 0 ? duration : 120) * 60000);
     setDateValue(`${key}-snapshot`, snapshot);
     setDateValue(`${key}-end`, validDate(values.end) || (state.option === "until" && Number.isFinite(fallbackEnd.getTime()) ? fallbackEnd : null));
-    field("option").value = state.option;
+    field("option").querySelector(`input[value="${state.option}"]`).checked = true;
     field("target-field").hidden = state.option !== "goal";
+    field("snapshot-field").hidden = state.option === "duration";
     field("duration-fields").hidden = state.option !== "duration";
     field("end-field").hidden = state.option !== "until";
     hidePoint();
@@ -138,7 +145,8 @@ export function createStatPanel(key, { label, unit, shortcuts, option: defaultOp
 
   function render(now) {
     const isInterval = state.option !== "goal";
-    const snapshot = readDate(field("snapshot"));
+    const fromNow = state.option === "duration";
+    const snapshot = fromNow ? now : readDate(field("snapshot"));
     const current = readAmount("current");
     const target = readAmount("target");
     const amount = readAmount("amount");
@@ -146,16 +154,17 @@ export function createStatPanel(key, { label, unit, shortcuts, option: defaultOp
     const common = { current, target, rebirths: amount, minutes, snapshot, now };
     const missing = ["current", "amount", "minutes", ...(!isInterval ? ["target"] : [])].some(name => !field(name).value.trim());
     const durationMinutes = Number(field("hours").value) * 60 + Number(field("intervalMinutes").value);
-    const durationInvalid = state.option === "duration" && ["hours", "intervalMinutes"].some(name => !field(name).value || !field(name).validity.valid);
-    const result = missing ? null : durationInvalid ? { error: "Enter a valid duration. Minutes must be from 0 to 59." }
+    const durationInvalid = fromNow && (durationMinutes <= 0 || ["hours", "intervalMinutes"].some(name => !field(name).validity.valid));
+    const result = missing ? null : durationInvalid ? { error: "Enter a duration above zero. Minutes must be from 0 to 59." }
       : isInterval ? calculateInterval(state.option === "until" ? { ...common, end: readDate(field("end")) } : { ...common, durationMinutes })
         : calculate(common);
     const valid = Boolean(result && !result.error);
-    inspection = valid ? { result, snapshot, current, target, amount, minutes, isInterval } : null;
+    inspection = valid && !fromNow ? { result, snapshot, current, target, amount, minutes, isInterval } : null;
     field("result").hidden = !valid;
     field("placeholder").hidden = valid || Boolean(result?.error);
     write("message", result?.error || "");
     if (!valid) return hidePoint();
+    field("progress").hidden = fromNow;
     const percent = result.progress.toFixed(1);
     write("progress-label", isInterval ? "Interval progress" : "Estimated progress");
     write("percent", `${percent}%`);
@@ -169,6 +178,7 @@ export function createStatPanel(key, { label, unit, shortcuts, option: defaultOp
     write("remaining-label", isInterval ? `${label} gained` : "Remaining");
     write("remaining", isInterval ? `≈ ${count(Math.floor(result.totalGain))}` : count(Math.ceil(result.remaining)));
     write("projected", `≈ ${count(Math.floor(result.projected))}`);
+    write("time-left-label", fromNow ? "Duration" : "Time left");
     write("time-left", formatDuration(result.activeDuration));
     field("projected").title = `${numbers.format(Math.floor(result.projected))} ${unit}`;
     field("remaining").title = `${numbers.format(isInterval ? Math.floor(result.totalGain) : Math.ceil(result.remaining))} ${unit}`;
@@ -177,11 +187,11 @@ export function createStatPanel(key, { label, unit, shortcuts, option: defaultOp
   }
 
   function connect() {
-    field("option").addEventListener("change", () => {
+    field("option").addEventListener("change", event => {
       closeDatePicker();
       capture();
       const previous = modeKey(state.option);
-      state.option = field("option").value;
+      state.option = event.target.value;
       const next = modeKey(state.option);
       state[next] ||= { ...state[previous], snapshot: new Date().toISOString(), end: "" };
       apply();
