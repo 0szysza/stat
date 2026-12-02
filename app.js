@@ -6,6 +6,7 @@ import { addProfile, loadProfiles, metrics, profileStorageKey } from "./profile-
 import { createStatPanel } from "./stat-panel.mjs";
 import { createRestockPanel } from "./restock.js";
 import { calculateRestock, calculateRestockSchedule } from "./restock.mjs";
+import { getRobloxAvatar } from "./roblox-avatar.mjs";
 
 const missingSummary = "—";
 const summaryNumber = new Intl.NumberFormat("en-US", { maximumFractionDigits: 6 });
@@ -68,10 +69,8 @@ function update() {
   render();
 }
 
-function statPreview(profile, key, config) {
-  const stat = profile.stats[key];
-  const values = stat?.[stat.option === "goal" ? "goal" : "interval"];
-  if (!values) return { text: missingSummary, detail: "No pace or starting count saved" };
+function statPreview(values, config, includeTarget = false) {
+  if (!values) return null;
   const readAmount = value => config.shortcuts ? parseAmount(value) : Number(value || NaN);
   const amount = readAmount(values.amount);
   const minutes = Number(values.minutes);
@@ -80,9 +79,13 @@ function statPreview(profile, key, config) {
     return { text: `${formatted} / ${minutes}m`, detail: `${formatted} ${config.unit} per ${minutes} min` };
   }
   const current = readAmount(values.current);
-  return Number.isFinite(current) && current > 0
-    ? { text: displayAmount(current), detail: `${displayAmount(current)} starting ${config.unit}` }
-    : { text: missingSummary, detail: "No pace or starting count saved" };
+  if (Number.isFinite(current) && current > 0) {
+    return { text: displayAmount(current), detail: `${displayAmount(current)} starting ${config.unit}` };
+  }
+  const target = includeTarget ? readAmount(values.target) : NaN;
+  return Number.isFinite(target) && target >= 0
+    ? { text: `Goal: ${displayAmount(target)}`, detail: `Target: ${displayAmount(target)} ${config.unit}` }
+    : null;
 }
 
 function renderRestockPreview(settings, element, now) {
@@ -112,6 +115,31 @@ function tileStat(label, text, detail) {
   return { element, value };
 }
 
+function createProfileBadge(profile) {
+  const badge = document.createElement("span");
+  badge.className = "profile-tile__initials";
+  badge.dataset.tone = String(profile.id % 3);
+  badge.setAttribute("aria-hidden", "true");
+  const words = profile.name.trim().replace(/^@/, "").split(/\s+/);
+  const initials = words.length > 1 ? words.slice(0, 2).map(word => Array.from(word)[0]).join("") : words[0];
+  badge.textContent = Array.from(initials.toUpperCase()).slice(0, 2).join("");
+  getRobloxAvatar(profile.name).then(url => {
+    if (!url || !badge.isConnected) return;
+    const image = document.createElement("img");
+    image.alt = "";
+    image.referrerPolicy = "no-referrer";
+    image.addEventListener("load", () => badge.replaceChildren(image), { once: true });
+    image.src = url;
+  });
+  return badge;
+}
+
+function renderProfileTitle(profile) {
+  const title = byId("profile-title");
+  title.textContent = profile.name;
+  byId("profile-identity").replaceChildren(createProfileBadge(profile), title);
+}
+
 function renderAccounts() {
   const selector = byId("profile-list");
   restockPreviews = [];
@@ -123,24 +151,24 @@ function renderAccounts() {
     button.dataset.profileId = profile.id;
     const identity = document.createElement("span");
     identity.className = "profile-tile__identity";
-    const badge = document.createElement("span");
-    badge.className = "profile-tile__initials";
-    badge.dataset.tone = String(profile.id % 3);
-    badge.setAttribute("aria-hidden", "true");
-    const words = profile.name.trim().split(/\s+/);
-    const initials = words.length > 1 ? words.slice(0, 2).map(word => Array.from(word)[0]).join("") : words[0];
-    badge.textContent = Array.from(initials.toUpperCase()).slice(0, 2).join("");
     const label = document.createElement("strong");
     label.id = `profile-tile-name-${profile.id}`;
     label.textContent = profile.name;
-    identity.append(badge, label);
+    identity.append(createProfileBadge(profile), label);
     button.append(identity);
     const stats = document.createElement("span");
     stats.className = "profile-tile__stats";
     stats.id = `profile-tile-stats-${profile.id}`;
     for (const [key, config] of Object.entries(metrics)) {
-      const { text, detail } = statPreview(profile, key, config);
-      stats.append(tileStat(config.label, text, detail).element);
+      const stat = profile.stats[key];
+      const goal = stat?.option === "goal";
+      const isHatches = key === "hatches";
+      const preview = statPreview(stat?.[goal ? "goal" : "interval"], config, isHatches)
+        || (isHatches ? statPreview(stat?.[goal ? "interval" : "goal"], config, true) : null);
+      if (isHatches && !preview) continue;
+      const { element } = tileStat(config.label, preview?.text ?? missingSummary, preview?.detail ?? "No pace or starting count saved");
+      if (isHatches) stats.classList.add("profile-tile__stats--with-hatches");
+      stats.append(element);
     }
     const restockStat = tileStat("Shop restock", missingSummary);
     restockStat.element.classList.add("profile-tile__stat--restock");
@@ -156,6 +184,7 @@ function renderAccounts() {
   }));
   selector.hidden = !state.profiles.length;
   byId("profile-empty").hidden = Boolean(state.profiles.length);
+  byId("profile-delete-overview").disabled = !state.profiles.length;
 }
 
 function showView(id, { focus = false } = {}) {
@@ -173,7 +202,7 @@ function showView(id, { focus = false } = {}) {
     return;
   }
 
-  byId("profile-title").textContent = activeProfile.name;
+  renderProfileTitle(activeProfile);
   state.activeId = activeProfile.id;
   for (const panel of panels) panel.restore(activeProfile.stats);
   restock.restore(activeProfile.restock);
@@ -200,6 +229,16 @@ function returnToAccounts() {
 
 const editor = byId("profile-editor");
 const name = byId("profile-name");
+const deleteSelect = byId("profile-delete-select");
+const selectedForDeletion = () => activeProfile ?? state.profiles.find(profile => String(profile.id) === deleteSelect.value);
+
+function syncDeleteMessage() {
+  const profile = selectedForDeletion();
+  const message = byId("profile-delete-message");
+  message.hidden = !profile;
+  message.textContent = profile ? `Delete "${profile.name}" and its saved stats?` : "";
+  byId("profile-confirm").disabled = !profile;
+}
 
 function openEditor(mode) {
   editorMode = mode;
@@ -207,12 +246,23 @@ function openEditor(mode) {
   byId("profile-editor-title").textContent = {add: "Add account", rename: "Rename account", delete: "Delete account"}[mode];
   byId("profile-confirm").textContent = {add: "Add account", rename: "Save name", delete: "Delete account"}[mode];
   byId("profile-name-field").hidden = deleting;
-  byId("profile-delete-message").hidden = !deleting;
-  if (deleting) byId("profile-delete-message").textContent = `Delete “${activeProfile.name}” and its saved stats?`;
+  const chooseAccount = deleting && !activeProfile;
+  byId("profile-delete-field").hidden = !chooseAccount;
+  deleteSelect.required = chooseAccount;
+  byId("profile-delete-message").hidden = true;
+  byId("profile-confirm").disabled = false;
+  if (chooseAccount) {
+    deleteSelect.replaceChildren(new Option("Select an account", ""), ...state.profiles.map((profile, index) => {
+      const duplicateName = state.profiles.some(other => other !== profile && other.name === profile.name);
+      return new Option(duplicateName ? `${profile.name} (account ${index + 1})` : profile.name, String(profile.id));
+    }));
+    deleteSelect.value = "";
+  }
+  if (deleting) syncDeleteMessage();
   name.required = !deleting;
   name.value = mode === "rename" ? activeProfile.name : "";
   editor.showModal();
-  (deleting ? byId("profile-cancel") : name).focus();
+  (chooseAccount ? deleteSelect : deleting ? byId("profile-cancel") : name).focus();
   if (!deleting) name.select();
 }
 
@@ -220,23 +270,32 @@ byId("profile-add").addEventListener("click", () => openEditor("add"));
 byId("profile-back").addEventListener("click", returnToAccounts);
 byId("profile-rename").addEventListener("click", () => openEditor("rename"));
 byId("profile-delete").addEventListener("click", () => openEditor("delete"));
+byId("profile-delete-overview").addEventListener("click", () => openEditor("delete"));
+deleteSelect.addEventListener("change", syncDeleteMessage);
 byId("profile-cancel").addEventListener("click", () => editor.close());
 byId("profile-form").addEventListener("submit", event => {
   event.preventDefault();
   const normalized = name.value.trim().replace(/\s+/g, " ");
   if (editorMode !== "delete" && !normalized) return name.focus();
+  const deletedProfile = editorMode === "delete" ? selectedForDeletion() : null;
+  if (editorMode === "delete" && !deletedProfile) return;
   editor.close();
   if (editorMode === "add") {
     openProfile(addProfile(state, normalized).id);
   } else if (editorMode === "rename") {
     activeProfile.name = normalized;
-    byId("profile-title").textContent = normalized;
+    renderProfileTitle(activeProfile);
     persist();
   } else {
-    state.profiles.splice(state.profiles.indexOf(activeProfile), 1);
-    state.activeId = state.profiles[0]?.id ?? null;
+    state.profiles.splice(state.profiles.indexOf(deletedProfile), 1);
+    if (state.activeId === deletedProfile.id) state.activeId = state.profiles[0]?.id ?? null;
     persist();
-    returnToAccounts();
+    if (activeProfile) {
+      returnToAccounts();
+    } else {
+      renderAccounts();
+      if (!state.profiles.length) byId("profile-add").focus();
+    }
   }
 });
 
@@ -252,7 +311,10 @@ toolMenu.addEventListener("keydown", event => {
   }
 });
 
-window.addEventListener("popstate", event => showView(event.state?.statsAccountId, { focus: true }));
+window.addEventListener("popstate", event => {
+  if (editor.open) editor.close();
+  showView(event.state?.statsAccountId, { focus: true });
+});
 const legacyTarget = ["#hatches", "#bubble", "#rebirth", "#shop-restock"].includes(location.hash)
   ? byId(location.hash.slice(1)) : null;
 if (!Object.hasOwn(history.state ?? {}, "statsAccountId")) {

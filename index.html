@@ -56,7 +56,10 @@
     <section class="profile-header" id="accounts-overview" aria-labelledby="accounts-title" hidden>
       <div class="profile-header__title">
         <h1 id="accounts-title" tabindex="-1">Accounts</h1>
-        <button type="button" class="dashboard-button dashboard-button--primary" id="profile-add">+ Add account</button>
+        <div class="profile-actions">
+          <button type="button" class="dashboard-button" id="profile-add">Add account</button>
+          <button type="button" class="dashboard-button" id="profile-delete-overview" disabled>Delete account</button>
+        </div>
       </div>
       <div class="profile-list" id="profile-list"></div>
       <p class="dashboard-placeholder" id="profile-empty" hidden>Add an account to start tracking stats.</p>
@@ -67,7 +70,9 @@
           <svg class="icon" aria-hidden="true"><use href="#icon-arrow-left"></use></svg>All accounts
         </button>
         <div class="profile-header__title profile-detail-title">
-          <h1 id="profile-title" tabindex="-1"></h1>
+          <div class="profile-tile__identity" id="profile-identity">
+            <h1 id="profile-title" tabindex="-1"></h1>
+          </div>
           <div class="profile-actions">
             <button type="button" class="dashboard-button" id="profile-rename">Rename</button>
             <button type="button" class="dashboard-button" id="profile-delete">Delete</button>
@@ -91,10 +96,11 @@
       <form id="profile-form">
         <h2 id="profile-editor-title"></h2>
         <div class="field" id="profile-name-field"><label for="profile-name">Account name</label><input id="profile-name" type="text" maxlength="32" autocomplete="off"></div>
+        <div class="field" id="profile-delete-field" hidden><label for="profile-delete-select">Account to delete</label><select id="profile-delete-select"></select></div>
         <p id="profile-delete-message" hidden></p>
         <div class="profile-editor__actions">
           <button type="button" class="dashboard-button" id="profile-cancel">Cancel</button>
-          <button type="submit" class="dashboard-button dashboard-button--primary" id="profile-confirm"></button>
+          <button type="submit" class="dashboard-button" id="profile-confirm"></button>
         </div>
       </form>
     </dialog>
