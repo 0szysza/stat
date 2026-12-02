@@ -1,10 +1,18 @@
 import { createNumberControls } from "./number-controls.mjs";
 import { createDatePicker } from "./date-picker.mjs";
-import { stepAmount } from "./amounts.mjs";
-import { byId, readDate, setDateValue } from "./dashboard-ui.mjs";
+import { formatAmount, parseAmount, stepAmount } from "./amounts.mjs";
+import { byId, dateTimeFormat, readDate, setDateValue, timeFormat, validDate } from "./dashboard-ui.mjs";
 import { addProfile, loadProfiles, metrics, profileStorageKey } from "./profile-state.mjs";
 import { createStatPanel } from "./stat-panel.mjs";
 import { createRestockPanel } from "./restock.js";
+import { calculateRestock, calculateRestockSchedule } from "./restock.mjs";
+
+const missingSummary = "—";
+const summaryNumber = new Intl.NumberFormat("en-US", { maximumFractionDigits: 6 });
+const displayAmount = value => value >= 1000 ? formatAmount(value)
+  : value > 0 && value < 0.000001 ? String(value) : summaryNumber.format(value);
+const shortRestockDate = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const hasRestockDuration = fields => ["days", "hours", "minutes"].some(unit => typeof fields?.[unit] === "string" && fields[unit].trim() !== "");
 
 let storage;
 try {
@@ -16,6 +24,7 @@ try {
 const state = loadProfiles(storage);
 let activeProfile;
 let editorMode;
+let restockPreviews = [];
 const { init: initNumberControls } = createNumberControls({
   isAmountInput: input => input.hasAttribute("data-stat-amount"),
   stepAmount,
@@ -43,8 +52,11 @@ function persist() {
 }
 
 function render() {
-  if (!activeProfile) return;
   const now = new Date();
+  if (!activeProfile) {
+    for (const { settings, element } of restockPreviews) renderRestockPreview(settings, element, now);
+    return;
+  }
   for (const panel of panels) panel.render(now);
   restock.render(now);
 }
@@ -56,17 +68,79 @@ function update() {
   render();
 }
 
+function statPreview(profile, key, config) {
+  const stat = profile.stats[key];
+  const values = stat?.[stat.option === "goal" ? "goal" : "interval"];
+  if (!values) return { text: missingSummary, detail: "No pace or starting count saved" };
+  const readAmount = value => config.shortcuts ? parseAmount(value) : Number(value || NaN);
+  const amount = readAmount(values.amount);
+  const minutes = Number(values.minutes);
+  if (Number.isFinite(amount) && amount >= 0 && Number.isFinite(minutes) && minutes > 0) {
+    const formatted = displayAmount(amount);
+    return { text: `${formatted} / ${minutes}m`, detail: `${formatted} ${config.unit} per ${minutes} min` };
+  }
+  const current = readAmount(values.current);
+  return Number.isFinite(current) && current > 0
+    ? { text: displayAmount(current), detail: `${displayAmount(current)} starting ${config.unit}` }
+    : { text: missingSummary, detail: "No pace or starting count saved" };
+}
+
+function renderRestockPreview(settings, element, now) {
+  const start = validDate(settings.mode === "time" ? settings.selectedStart : settings.nowStart);
+  const first = hasRestockDuration(settings) ? calculateRestock(start, settings) : null;
+  const schedule = first?.resetAt && hasRestockDuration(settings.cycle) ? calculateRestockSchedule(first, settings.cycle, now) : null;
+  const date = schedule?.upcoming[0] ?? first?.resetAt;
+  let text = missingSummary;
+  if (date) {
+    const format = date.toDateString() === now.toDateString() ? timeFormat : shortRestockDate;
+    text = date <= now ? "Restocked" : `~${format.format(date)}`;
+  }
+  if (element.textContent !== text) element.textContent = text;
+  element.title = date ? dateTimeFormat.format(date) : "No restock time saved";
+}
+
+function tileStat(label, text, detail) {
+  const element = document.createElement("span");
+  element.className = "profile-tile__stat";
+  const name = document.createElement("span");
+  name.className = "profile-tile__caption";
+  name.textContent = label;
+  const value = document.createElement("strong");
+  value.textContent = text;
+  if (detail) value.title = detail;
+  element.append(name, value);
+  return { element, value };
+}
+
 function renderAccounts() {
   const selector = byId("profile-list");
+  restockPreviews = [];
+  const now = new Date();
   selector.replaceChildren(...state.profiles.map(profile => {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "profile-tile";
     button.dataset.profileId = profile.id;
-    button.innerHTML = '<span class="profile-tile__icon"><svg class="icon" aria-hidden="true"><use href="#icon-user"></use></svg></span>';
-    const label = document.createElement("span");
+    button.innerHTML = '<span class="profile-tile__identity"><span class="profile-tile__icon" aria-hidden="true"><svg class="icon"><use href="#icon-user"></use></svg></span></span>';
+    const label = document.createElement("strong");
+    label.id = `profile-tile-name-${profile.id}`;
     label.textContent = profile.name;
-    button.append(label);
+    button.firstElementChild.append(label);
+    const stats = document.createElement("span");
+    stats.className = "profile-tile__stats";
+    stats.id = `profile-tile-stats-${profile.id}`;
+    for (const [key, config] of Object.entries(metrics)) {
+      const { text, detail } = statPreview(profile, key, config);
+      stats.append(tileStat(config.label, text, detail).element);
+    }
+    const restockStat = tileStat("Shop restock", missingSummary);
+    restockStat.element.classList.add("profile-tile__stat--restock");
+    stats.append(restockStat.element);
+    restockPreviews.push({ settings: profile.restock, element: restockStat.value });
+    renderRestockPreview(profile.restock, restockStat.value, now);
+    button.append(stats);
+    button.setAttribute("aria-labelledby", label.id);
+    button.setAttribute("aria-describedby", stats.id);
     button.setAttribute("aria-controls", "profile-dashboard");
     button.addEventListener("click", () => openProfile(profile.id));
     return button;
