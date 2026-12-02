@@ -26,7 +26,45 @@
   <svg class="icon-library" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
     <symbol id="icon-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 11h18"/></symbol>
     <symbol id="icon-arrow-left" viewBox="0 0 24 24"><path d="M19 12H5m7 7-7-7 7-7"/></symbol>
-    <symbol id="icon-trash" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" stroke="none" d="M9 4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V6h4a1 1 0 1 1 0 2H5a1 1 0 1 1 0-2h4zm1.5 0V6h3V4.5zM6 9.5h12l-.75 9.65a2 2 0 0 1-2 1.85h-6.5a2 2 0 0 1-2-1.85zm4.5 3a.75.75 0 0 0-1.5 0v5a.75.75 0 0 0 1.5 0zm4.5 0a.75.75 0 0 0-1.5 0v5a.75.75 0 0 0 1.5 0z"/></symbol>
+    <!-- Trash icon from Lucide.
+         ISC License
+
+         Copyright (c) 2026 Lucide Icons and Contributors
+
+         Permission to use, copy, modify, and/or distribute this software for any
+         purpose with or without fee is hereby granted, provided that the above
+         copyright notice and this permission notice appear in all copies.
+
+         THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+         WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+         MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+         ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+         WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+         ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+         OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+         MIT License (Feather)
+         Copyright (c) 2013-present Cole Bemis
+
+         Permission is hereby granted, free of charge, to any person obtaining a copy
+         of this software and associated documentation files (the "Software"), to deal
+         in the Software without restriction, including without limitation the rights
+         to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+         copies of the Software, and to permit persons to whom the Software is
+         furnished to do so, subject to the following conditions:
+
+         The above copyright notice and this permission notice shall be included in all
+         copies or substantial portions of the Software.
+
+         THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+         IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+         FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+         AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+         LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+         OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+         SOFTWARE.
+    -->
+    <symbol id="icon-trash" viewBox="0 0 24 24"><path d="M10 11v6M14 11v6M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
     <symbol id="icon-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></symbol>
     <symbol id="icon-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
   </svg>
@@ -57,7 +95,22 @@
     <section class="profile-header" id="accounts-overview" aria-labelledby="accounts-title" hidden>
       <div class="profile-header__title">
         <h1 id="accounts-title" tabindex="-1">Accounts</h1>
-        <button type="button" class="dashboard-button" id="profile-add">Add account</button>
+        <div class="profile-overview-actions">
+          <label class="profile-sort" for="profile-sort"><span>Sort by</span>
+            <select class="dashboard-button" id="profile-sort">
+              <option value="default">Default</option>
+              <option value="restock:asc">Restock: soonest first</option>
+              <option value="restock:desc">Restock: latest first</option>
+              <option value="hatches:desc">Hatches: high to low</option>
+              <option value="hatches:asc">Hatches: low to high</option>
+              <option value="bubble:desc">Bubbles: high to low</option>
+              <option value="bubble:asc">Bubbles: low to high</option>
+              <option value="rebirth:desc">Rebirths: high to low</option>
+              <option value="rebirth:asc">Rebirths: low to high</option>
+            </select>
+          </label>
+          <button type="button" class="dashboard-button" id="profile-add">Add account</button>
+        </div>
       </div>
       <div class="profile-list" id="profile-list"></div>
       <p class="dashboard-placeholder" id="profile-empty" hidden>Add an account to start tracking stats.</p>

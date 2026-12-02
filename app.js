@@ -2,7 +2,7 @@ import { createNumberControls } from "./number-controls.mjs";
 import { createDatePicker } from "./date-picker.mjs";
 import { formatAmount, parseAmount, stepAmount } from "./amounts.mjs";
 import { byId, dateTimeFormat, readDate, setDateValue, timeFormat, validDate } from "./dashboard-ui.mjs";
-import { addProfile, archiveProfile, loadProfiles, metrics, profileStorageKey } from "./profile-state.mjs";
+import { addProfile, archiveProfile, loadProfiles, metrics, orderAccounts, profileStorageKey } from "./profile-state.mjs";
 import { createStatPanel } from "./stat-panel.mjs";
 import { createRestockPanel } from "./restock.js";
 import { calculateRestock, calculateRestockSchedule } from "./restock.mjs";
@@ -22,10 +22,13 @@ try {
 }
 
 const state = loadProfiles(storage);
+const sortSelect = byId("profile-sort");
+sortSelect.value = state.accountSort || "default";
+if (!sortSelect.value) sortSelect.value = "default";
 let activeProfile;
 let editorMode;
 let profileToRemove;
-let restockPreviews = [];
+let accountRows = [];
 const { init: initNumberControls } = createNumberControls({
   isAmountInput: input => input.hasAttribute("data-stat-amount"),
   stepAmount,
@@ -55,7 +58,10 @@ function persist() {
 function render() {
   const now = new Date();
   if (!activeProfile) {
-    for (const { settings, element } of restockPreviews) renderRestockPreview(restockDate(settings, now), element, now);
+    for (const account of accountRows) {
+      if (account.restockElement) renderRestockPreview(account, restockDate(account.settings, now), now);
+    }
+    if (sortSelect.value.startsWith("restock:")) applyAccountOrder();
     return;
   }
   for (const panel of panels) panel.render(now);
@@ -76,15 +82,15 @@ function statPreview(values, config) {
   const minutes = Number(values.minutes);
   if (Number.isFinite(amount) && amount >= 0 && Number.isFinite(minutes) && minutes > 0) {
     const formatted = displayAmount(amount);
-    return { text: `${formatted} / ${minutes}m`, detail: `${formatted} ${config.unit} per ${minutes} min` };
+    return { text: `${formatted} / ${minutes}m`, detail: `${formatted} ${config.unit} per ${minutes} min`, sort: { value: amount / minutes, group: 0 } };
   }
   const current = readAmount(values.current);
   if (Number.isFinite(current) && current > 0) {
-    return { text: displayAmount(current), detail: `${displayAmount(current)} starting ${config.unit}` };
+    return { text: displayAmount(current), detail: `${displayAmount(current)} starting ${config.unit}`, sort: { value: current, group: 1 } };
   }
   const target = readAmount(values.target);
   return Number.isFinite(target) && target >= 0
-    ? { text: `Goal: ${displayAmount(target)}`, detail: `Target: ${displayAmount(target)} ${config.unit}` }
+    ? { text: `Goal: ${displayAmount(target)}`, detail: `Target: ${displayAmount(target)} ${config.unit}`, sort: { value: target, group: 1 } }
     : null;
 }
 
@@ -95,12 +101,15 @@ function restockDate(settings, now) {
   return schedule?.upcoming[0] ?? first?.resetAt;
 }
 
-function renderRestockPreview(date, element, now) {
+function renderRestockPreview(account, date, now) {
   if (!date) return;
+  const { restockElement: element, sortValues } = account;
   const format = date.toDateString() === now.toDateString() ? timeFormat : shortRestockDate;
-  const text = date <= now ? "Restocked" : `~${format.format(date)}`;
+  const upcoming = date > now;
+  const text = upcoming ? `~${format.format(date)}` : "Restocked";
   if (element.textContent !== text) element.textContent = text;
   element.title = dateTimeFormat.format(date);
+  sortValues.restock = upcoming ? { value: date.getTime(), group: 0 } : null;
 }
 
 function tileStat(label, text, detail) {
@@ -142,13 +151,23 @@ function renderProfileTitle(profile) {
   byId("profile-identity").replaceChildren(createProfileBadge(profile), title);
 }
 
+function applyAccountOrder() {
+  const list = byId("profile-list");
+  const focused = document.activeElement;
+  orderAccounts(accountRows, sortSelect.value).forEach(({ row }, index) => {
+    const current = list.children[index];
+    if (row !== current) list.insertBefore(row, current);
+  });
+  if (list.contains(focused) && document.activeElement !== focused) focused.focus({ preventScroll: true });
+}
+
 function renderAccounts() {
   const selector = byId("profile-list");
-  restockPreviews = [];
   const now = new Date();
-  selector.replaceChildren(...state.profiles.map(profile => {
+  accountRows = state.profiles.map(profile => {
     const row = document.createElement("div");
     row.className = "profile-row";
+    const account = { row, sortValues: {}, settings: profile.restock };
     const button = document.createElement("button");
     button.type = "button";
     button.className = "profile-tile";
@@ -168,15 +187,17 @@ function renderAccounts() {
       const goal = stat?.option === "goal";
       const preview = statPreview(stat?.[goal ? "goal" : "interval"], config)
         || statPreview(stat?.[goal ? "interval" : "goal"], config);
-      if (preview) stats.append(tileStat(config.label, preview.text, preview.detail).element);
+      if (!preview) continue;
+      stats.append(tileStat(config.label, preview.text, preview.detail).element);
+      account.sortValues[key] = preview.sort;
     }
     const nextRestock = restockDate(profile.restock, now);
     if (nextRestock) {
       const restockStat = tileStat("Shop restock", "");
       restockStat.element.classList.add("profile-tile__stat--restock");
       stats.append(restockStat.element);
-      restockPreviews.push({ settings: profile.restock, element: restockStat.value });
-      renderRestockPreview(nextRestock, restockStat.value, now);
+      account.restockElement = restockStat.value;
+      renderRestockPreview(account, nextRestock, now);
     }
     if (stats.childElementCount) {
       stats.style.setProperty("--stat-count", String(stats.childElementCount));
@@ -195,8 +216,9 @@ function renderAccounts() {
     remove.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#icon-trash"></use></svg>';
     remove.addEventListener("click", () => openEditor("delete", profile));
     row.append(button, remove);
-    return row;
-  }));
+    return account;
+  });
+  selector.replaceChildren(...orderAccounts(accountRows, sortSelect.value).map(account => account.row));
   selector.hidden = !state.profiles.length;
   byId("profile-empty").hidden = Boolean(state.profiles.length);
 }
@@ -262,6 +284,11 @@ function openEditor(mode, profile) {
 }
 
 byId("profile-add").addEventListener("click", () => openEditor("add"));
+sortSelect.addEventListener("change", () => {
+  state.accountSort = sortSelect.value;
+  persist();
+  applyAccountOrder();
+});
 byId("profile-back").addEventListener("click", returnToAccounts);
 byId("profile-rename").addEventListener("click", () => openEditor("rename"));
 byId("profile-cancel").addEventListener("click", () => editor.close());
