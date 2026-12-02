@@ -123,7 +123,7 @@ function refreshTileRestocks(now) {
       next.title = date ? dateTimeFormat.format(date) : "";
       after.hidden = !following;
       if (following) {
-        const label = `Then ~${format(following)}`;
+        const label = `Next ~${format(following)}`;
         if (after.textContent !== label) after.textContent = label;
         after.dateTime = following.toISOString();
         after.title = dateTimeFormat.format(following);
