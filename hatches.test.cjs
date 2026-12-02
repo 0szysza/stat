@@ -71,6 +71,7 @@ test("re-adding an archived name after reload restores all stats and its restock
   profile.stats = { bubble: { option: "duration", interval: { amount: "650B", minutes: "10" } } };
   profile.restock = { minutes: "30", cycle: { hours: "2" } };
   profile.darkMarketRestock = { minutes: "15", cycle: { hours: "1" } };
+  profile.hiddenMetrics = ["rebirth"];
   assert.equal(archiveProfile(state, profile), true);
   assert.equal(archiveProfile(state, profile), false);
   assert.equal(state.profiles.length, 0);
@@ -81,8 +82,24 @@ test("re-adding an archived name after reload restores all stats and its restock
   assert.deepEqual(restored.stats, profile.stats);
   assert.deepEqual(restored.restock, profile.restock);
   assert.deepEqual(restored.darkMarketRestock, profile.darkMarketRestock);
+  assert.deepEqual(restored.hiddenMetrics, ["rebirth"]);
   assert.equal(reloaded.activeId, profile.id);
   assert.equal(reloaded.archivedProfiles.length, 0);
+});
+
+test("previous global calculator visibility becomes an independent setting for each account", async () => {
+  const { loadProfiles, profileStorageKey, addProfile } = await import("./profile-state.mjs");
+  const previous = {
+    nextId: 4, activeId: 1, hiddenMetrics: ["rebirth"],
+    profiles: [{ id: 1, name: "Main" }, { id: 2, name: "Alt" }],
+    archivedProfiles: [{ id: 3, name: "Archived", hiddenMetrics: ["hatches"] }],
+  };
+  const loaded = loadProfiles(storage({ [profileStorageKey]: previous }));
+  loaded.profiles[0].hiddenMetrics.push("bubble");
+  assert.deepEqual(loaded.profiles[1].hiddenMetrics, ["rebirth"]);
+  assert.deepEqual(loaded.archivedProfiles[0].hiddenMetrics, ["hatches"]);
+  assert.equal(loaded.hiddenMetrics, undefined);
+  assert.equal(addProfile(loaded, "New alt").hiddenMetrics, undefined);
 });
 
 test("sorting keeps addition order for ties and lists missing data last in both directions", async () => {

@@ -116,26 +116,11 @@
               <button type="button" role="menuitemradio" aria-checked="false" tabindex="-1" data-sort="rebirth:asc">Rebirths: low to high</button>
             </div>
           </div>
-          <details class="profile-display" id="profile-display">
-            <summary class="dashboard-button">Show <svg class="icon profile-sort__chevron" aria-hidden="true"><use href="#icon-chevron"></use></svg></summary>
-            <div class="profile-sort__menu profile-display__menu">
-              <label><input type="checkbox" value="hatches" checked> Hatches</label>
-              <label><input type="checkbox" value="bubble" checked> Bubbles</label>
-              <label><input type="checkbox" value="rebirth" checked> Rebirths</label>
-              <label><input type="checkbox" value="restock" checked> Shop Restock</label>
-              <label><input type="checkbox" value="darkMarketRestock" checked> Dark Market Restock</label>
-            </div>
-          </details>
           <button type="button" class="dashboard-button" id="profile-add">Add account</button>
         </div>
       </div>
       <div class="profile-list" id="profile-list"></div>
       <p class="dashboard-placeholder" id="profile-empty" hidden>Add an account to start tracking stats.</p>
-      <section class="account-card dashboard-card upcoming-restocks" id="overview-restocks" aria-labelledby="overview-restocks-title">
-        <h2 id="overview-restocks-title">Upcoming restocks</h2>
-        <p class="dashboard-placeholder" id="overview-restocks-empty">—</p>
-        <ol id="overview-restocks-list" class="upcoming-restocks__list" hidden></ol>
-      </section>
     </section>
     <div id="profile-dashboard" hidden>
       <header class="profile-header">
@@ -152,6 +137,13 @@
       <section class="dashboard-section" aria-labelledby="inputs-heading">
         <div class="dashboard-section__heading">
           <h2 id="inputs-heading">Account data</h2>
+        </div>
+        <div class="account-metric-options" id="account-metric-options" role="group" aria-label="Calculators shown for this account">
+          <label class="account-metric-toggle"><input type="checkbox" role="switch" value="hatches" checked><span class="account-metric-toggle__track" aria-hidden="true"></span>Hatches</label>
+          <label class="account-metric-toggle"><input type="checkbox" role="switch" value="bubble" checked><span class="account-metric-toggle__track" aria-hidden="true"></span>Bubbles</label>
+          <label class="account-metric-toggle"><input type="checkbox" role="switch" value="rebirth" checked><span class="account-metric-toggle__track" aria-hidden="true"></span>Rebirths</label>
+          <label class="account-metric-toggle"><input type="checkbox" role="switch" value="restock" checked><span class="account-metric-toggle__track" aria-hidden="true"></span>Shop Restock</label>
+          <label class="account-metric-toggle"><input type="checkbox" role="switch" value="darkMarketRestock" checked><span class="account-metric-toggle__track" aria-hidden="true"></span>Dark Market Restock</label>
         </div>
         <div class="dashboard-grid" id="metric-inputs"></div>
         <section id="shop-restock" class="account-card dashboard-card dashboard-section__restock" aria-labelledby="restock-heading"></section>

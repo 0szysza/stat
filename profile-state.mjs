@@ -124,6 +124,12 @@ function migrateProfiles(storage) {
 
 export function loadProfiles(storage) {
   const saved = readSaved(storage, profileStorageKey);
-  if (Array.isArray(saved?.profiles) && Number.isSafeInteger(saved.nextId)) return saved;
-  return migrateProfiles(storage);
+  if (!Array.isArray(saved?.profiles) || !Number.isSafeInteger(saved.nextId)) return migrateProfiles(storage);
+  if (Array.isArray(saved.hiddenMetrics)) {
+    for (const profile of [...saved.profiles, ...(saved.archivedProfiles ?? [])]) {
+      profile.hiddenMetrics ??= [...saved.hiddenMetrics];
+    }
+    delete saved.hiddenMetrics;
+  }
+  return saved;
 }
