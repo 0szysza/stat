@@ -1,3 +1,9 @@
+export function restoreRestockStart(settings) {
+  const saved = settings.recordedAt ?? (settings.mode === "time" ? settings.selectedStart : settings.nowStart);
+  const date = typeof saved === "string" ? new Date(saved) : null;
+  return date && Number.isFinite(date.getTime()) ? date : null;
+}
+
 /** A shop's countdown measures elapsed time: one day is exactly 24 hours. */
 export function calculateRestock(start, fields) {
   const startMs = start instanceof Date ? start.getTime() : NaN;

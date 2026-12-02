@@ -1,11 +1,11 @@
 import { createNumberControls } from "./number-controls.mjs";
 import { createDatePicker } from "./date-picker.mjs";
 import { formatAmount, parseAmount, stepAmount } from "./amounts.mjs";
-import { byId, dateTimeFormat, readDate, setDateValue, timeFormat, validDate } from "./dashboard-ui.mjs";
+import { byId, dateTimeFormat, readDate, setDateValue, timeFormat } from "./dashboard-ui.mjs";
 import { addProfile, archiveProfile, loadProfiles, metrics, orderAccounts, profileStorageKey } from "./profile-state.mjs";
 import { createStatPanel } from "./stat-panel.mjs";
 import { createRestockPanel } from "./restock.js";
-import { calculateRestock, calculateRestockSchedule } from "./restock.mjs";
+import { calculateRestock, calculateRestockSchedule, restoreRestockStart } from "./restock.mjs";
 import { getRobloxAvatar, proxiedAvatarImage } from "./roblox-avatar.mjs";
 import { createSortMenu } from "./sort-menu.mjs";
 
@@ -50,7 +50,7 @@ const calculators = [...panels, ...restocks];
 for (const panel of calculators) addMetricSwitch(panel);
 
 const { close: closeDatePicker } = createDatePicker({
-  ids: [...panels.flatMap(panel => panel.dateIds), ...restocks.map(panel => panel.dateId)],
+  ids: panels.flatMap(panel => panel.dateIds),
   readDate, setDateValue, initNumberControls, onChange: update,
 });
 initNumberControls(byId("profile-dashboard"));
@@ -106,8 +106,7 @@ function statPreview(values, config) {
 
 function restockPreview(settings, now) {
   if (!hasRestockDuration(settings)) return {};
-  const start = validDate(settings.mode === "time" ? settings.selectedStart : settings.nowStart);
-  const first = calculateRestock(start, settings);
+  const first = calculateRestock(restoreRestockStart(settings), settings);
   if (!first.resetAt) return {};
   const schedule = hasRestockDuration(settings.cycle) ? calculateRestockSchedule(first, settings.cycle, now) : null;
   return { date: schedule?.upcoming?.[0] ?? first.resetAt, following: schedule?.upcoming?.[1] };

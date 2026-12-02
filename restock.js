@@ -1,5 +1,5 @@
-import { calculateRestock, calculateRestockSchedule } from "./restock.mjs";
-import { byId, dateField, dateFormat, dateTimeFormat, readDate, setDateValue, timeFormat, validDate } from "./dashboard-ui.mjs";
+import { calculateRestock, calculateRestockSchedule, restoreRestockStart } from "./restock.mjs";
+import { byId, dateFormat, dateTimeFormat, timeFormat } from "./dashboard-ui.mjs";
 
 const units = { days: "", hours: 'max="23"', minutes: 'max="59"' };
 const durationFields = (prefix, title) => `<fieldset class="restock-duration">
@@ -9,28 +9,15 @@ const durationFields = (prefix, title) => `<fieldset class="restock-duration">
   </div>
 </fieldset>`;
 
-export function createRestockPanel({ id, title, inputCard, resultCard }, { onChange, closeDatePicker }) {
+export function createRestockPanel({ id, title, inputCard, resultCard }, { onChange }) {
   const field = name => byId(`${id}-${name}`);
   inputCard.innerHTML = `
     <h3 id="${id}-heading">${title}</h3>
     <div class="restock-inputs">
       ${durationFields(`${id}-next`, "Time until next restock")}
       ${durationFields(`${id}-cycle`, "Default restock interval")}
-      <div class="restock-reference">
-        <fieldset class="calculation-options" id="${id}-mode">
-          <legend>Countdown starts</legend>
-          <div class="calculation-options__choices calculation-options__choices--two">
-            <label class="calculation-option"><input type="radio" name="${id}-mode" value="now" checked><span>From now</span></label>
-            <label class="calculation-option"><input type="radio" name="${id}-mode" value="time"><span>From a time</span></label>
-          </div>
-        </fieldset>
-        <div id="${id}-reference-now" class="restock-reference-now">
-          <small id="${id}-reference-text"></small>
-          <button type="button" class="dashboard-button" id="${id}-use-now">Use current time</button>
-        </div>
-        <div id="${id}-reference-time" hidden>${dateField(`${id}-start`, "Start date and time")}</div>
-      </div>
-    </div>`;
+    </div>
+    <p class="restock-recorded" id="${id}-recorded" hidden>Recorded at <time id="${id}-recorded-time"></time></p>`;
   resultCard.innerHTML = `
     <h3 id="${id}-result-heading">${title}</h3>
     <p class="dashboard-placeholder" id="${id}-placeholder">—</p>
@@ -48,9 +35,8 @@ export function createRestockPanel({ id, title, inputCard, resultCard }, { onCha
     </div>`;
 
   let state;
-  let nowStart;
+  let recordedAt;
   let timelineKey;
-  const mode = () => field("mode").querySelector("input:checked").value;
   const getFields = prefix => Object.fromEntries(Object.keys(units).map(unit => [unit, field(`${prefix}-${unit}`).value]));
   const empty = values => Object.values(values).every(value => value === "");
   const badInput = prefix => Object.keys(units).some(unit => field(`${prefix}-${unit}`).validity.badInput);
@@ -60,40 +46,39 @@ export function createRestockPanel({ id, title, inputCard, resultCard }, { onCha
 
   function capture() {
     Object.assign(state, {
-      mode: mode(), nowStart: nowStart.toISOString(), selectedStart: field("start").dataset.value,
+      recordedAt: recordedAt?.toISOString() ?? null,
       ...getFields("next"), cycle: getFields("cycle"),
     });
   }
 
-  function syncMode() {
-    const fromNow = mode() === "now";
-    field("reference-now").hidden = !fromNow;
-    field("reference-time").hidden = fromNow;
-    write("reference-text", dateTimeFormat.format(nowStart));
+  function syncRecordedTime() {
+    field("recorded").hidden = !recordedAt;
+    if (!recordedAt) return;
+    field("recorded-time").dateTime = recordedAt.toISOString();
+    write("recorded-time", dateTimeFormat.format(recordedAt));
   }
 
   function restore(saved) {
     state = saved;
-    nowStart = validDate(saved.nowStart) || new Date();
-    field("mode").querySelector(`input[value="${saved.mode === "time" ? "time" : "now"}"]`).checked = true;
-    setDateValue(`${id}-start`, validDate(saved.selectedStart) || nowStart);
     for (const [prefix, values] of [["next", saved], ["cycle", saved.cycle]]) {
       for (const unit of Object.keys(units)) {
         const value = values?.[unit];
         field(`${prefix}-${unit}`).value = typeof value === "string" ? value : "";
       }
     }
-    syncMode();
+    recordedAt = empty(getFields("next")) ? null : restoreRestockStart(saved) || new Date();
+    delete state.mode;
+    delete state.nowStart;
+    delete state.selectedStart;
+    syncRecordedTime();
     capture();
   }
 
   function render(now) {
-    const fromNow = mode() === "now";
-    const start = fromNow ? nowStart : readDate(field("start"));
     const next = getFields("next");
     const cycle = getFields("cycle");
     const first = badInput("next") ? { error: "Enter the next restock delay in whole days, hours and minutes." }
-      : empty(next) ? null : calculateRestock(start, next);
+      : empty(next) ? null : calculateRestock(recordedAt, next);
     const valid = first && !first.error;
     const schedule = badInput("cycle") ? { error: "Enter the restock interval in whole days, hours and minutes." }
       : valid && !empty(cycle) ? calculateRestockSchedule(first, cycle, now) : null;
@@ -140,25 +125,14 @@ export function createRestockPanel({ id, title, inputCard, resultCard }, { onCha
 
   function connect() {
     inputCard.addEventListener("input", event => {
-      if (!event.target.matches('input[type="number"]') || event.target.closest(".date-picker")) return;
-      if (event.target.id.startsWith(`${id}-next-`) && mode() === "now") {
-        nowStart = new Date();
-        syncMode();
+      if (!event.target.matches('input[type="number"]')) return;
+      if (event.target.id.startsWith(`${id}-next-`)) {
+        recordedAt = empty(getFields("next")) ? null : new Date();
+        syncRecordedTime();
       }
-      onChange();
-    });
-    field("mode").addEventListener("change", () => {
-      closeDatePicker();
-      if (mode() === "now") nowStart = new Date();
-      syncMode();
-      onChange();
-    });
-    field("use-now").addEventListener("click", () => {
-      nowStart = new Date();
-      syncMode();
       onChange();
     });
   }
 
-  return { connect, restore, capture, render, dateId: `${id}-start` };
+  return { connect, restore, capture, render };
 }
