@@ -208,17 +208,22 @@ h1,h2,h3,p{margin:0}
 .profile-tile:hover { border-color:#4c8198; background:#1b263b; }
 .profile-tile__identity { display:flex; align-items:center; gap:13px; min-width:0; }
 .profile-tile__identity strong { min-width:0; }
-.profile-tile__icon {
+.profile-tile__initials {
   display:grid;
   place-items:center;
   flex:none;
-  width:44px;
-  height:44px;
-  border-radius:9px;
-  background:#203b4d;
-  color:#a5efff;
+  width:42px;
+  height:42px;
+  border:1px solid #57638b;
+  border-radius:50%;
+  background:#333957;
+  color:#dae0ff;
+  font-size:14px;
+  font-weight:750;
+  line-height:1;
 }
-.profile-tile__icon .icon { width:21px; height:21px; }
+.profile-tile__initials[data-tone="1"] { border-color:#3a6374; background:#233e4e; color:#b5edfa; }
+.profile-tile__initials[data-tone="2"] { border-color:#64547c; background:#40334f; color:#eed7ff; }
 .profile-tile__stats {
   display:grid;
   grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.3fr);
