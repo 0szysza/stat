@@ -207,14 +207,15 @@ h1,h2,h3,p{margin:0}
   height:40px;
   padding:0;
   transform:translateY(-50%);
-  border:1px solid #34415b;
+  border:1px solid #654050;
   border-radius:7px;
   background:#1b2237;
-  color:#c1ccdc;
+  color:#fb7185;
   opacity:0;
   pointer-events:none;
   cursor:pointer;
 }
+.profile-trash .icon { width:21px; height:21px; }
 .profile-row:hover .profile-trash,.profile-trash:focus-visible { opacity:1; pointer-events:auto; }
 @media (hover:none),(pointer:coarse) {
   .profile-trash { opacity:1; pointer-events:auto; }
@@ -265,6 +266,15 @@ h1,h2,h3,p{margin:0}
   cursor:pointer;
 }
 .dashboard-button:disabled { opacity:.45; cursor:default; }
+@media (hover:hover) {
+  :is(.profile-tile,.profile-trash,.dashboard-button,.tool-menu summary,.date-picker__nav,.date-picker__day,.date-picker__footer button):hover:not(:disabled) {
+    border-color:#5cddfa;
+  }
+  :is(.date-control__open,.number-control__step):hover:not(:focus-visible) {
+    outline:1px solid #5cddfa;
+    outline-offset:-1px;
+  }
+}
 .profile-back { display:inline-flex; align-items:center; gap:7px; }
 .profile-detail-title { margin-top:14px; }
 .profile-detail-title h1 { min-width:0; overflow-wrap:anywhere; }
