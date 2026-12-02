@@ -99,3 +99,42 @@ test("sorting keeps addition order for ties and lists missing data last in both 
   assert.deepEqual(names("restock:desc"), ["First", "Higher pace", "No stats", "Same pace", "Total only"]);
   assert.deepEqual(names("default"), ["No stats", "First", "Same pace", "Total only", "Higher pace"]);
 });
+
+test("the avatar image survives reload without another request to Roblox", async t => {
+  const images = new Map();
+  const originalCaches = Object.getOwnPropertyDescriptor(globalThis, "caches");
+  Object.defineProperty(globalThis, "caches", {
+    configurable: true,
+    value: { open: async () => ({
+      match: async key => images.get(key)?.clone(),
+      put: async (key, response) => { images.set(key, response.clone()); },
+    }) },
+  });
+  t.after(() => {
+    if (originalCaches) Object.defineProperty(globalThis, "caches", originalCaches);
+    else delete globalThis.caches;
+  });
+
+  const fetchBlob = globalThis.fetch;
+  const imageUrl = "https://tr.rbxcdn.com/avatar.png";
+  const image = Uint8Array.of(137, 80, 78, 71);
+  const requests = t.mock.method(globalThis, "fetch", async url => {
+    if (url.includes("/v1/usernames/users")) return Response.json({ data: [{ id: 45, name: "0Szysza" }] });
+    if (url.includes("/v1/users/avatar-headshot")) return Response.json({ data: [{ targetId: 45, state: "Completed", imageUrl }] });
+    assert.equal(url, imageUrl);
+    return new Response(image, { headers: { "Content-Type": "image/png" } });
+  });
+
+  const first = await import("./roblox-avatar.mjs?first");
+  const before = await first.getRobloxAvatar("0Szysza");
+  t.after(() => URL.revokeObjectURL(before));
+  assert.match(before, /^blob:/);
+  assert.equal(requests.mock.callCount(), 3);
+
+  const reloaded = await import("./roblox-avatar.mjs?reloaded");
+  const after = await reloaded.getRobloxAvatar("0szysza");
+  t.after(() => URL.revokeObjectURL(after));
+  assert.match(after, /^blob:/);
+  assert.equal(requests.mock.callCount(), 3);
+  assert.deepEqual(new Uint8Array(await (await fetchBlob(after)).arrayBuffer()), image);
+});
