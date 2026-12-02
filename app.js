@@ -139,7 +139,9 @@ function createProfileBadge(profile) {
     image.alt = "";
     image.referrerPolicy = "no-referrer";
     image.addEventListener("load", () => badge.replaceChildren(image), { once: true });
-    image.addEventListener("error", () => { image.src = proxiedAvatarImage(url); }, { once: true });
+    if (url.startsWith("https://")) {
+      image.addEventListener("error", () => { image.src = proxiedAvatarImage(url); }, { once: true });
+    }
     image.src = url;
   });
   return badge;

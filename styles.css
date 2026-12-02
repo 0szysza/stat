@@ -175,6 +175,7 @@ h1,h2,h3,p{margin:0}
 .profile-overview-actions { display:flex; align-items:center; flex-wrap:wrap; gap:9px 14px; }
 .profile-sort { display:flex; align-items:center; gap:8px; color:#a0aec3; font-size:13px; font-weight:600; }
 .profile-sort select { padding-right:8px; }
+.profile-sort select:focus-visible { outline-color:#a0aec3; }
 .profile-list {
   display:grid;
   gap:10px;
@@ -202,14 +203,13 @@ h1,h2,h3,p{margin:0}
 }
 .profile-trash {
   position:absolute;
-  top:50%;
-  right:14px;
+  top:8px;
+  right:8px;
   display:grid;
   place-items:center;
   width:31px;
   height:31px;
   padding:0;
-  transform:translateY(-50%);
   border:1px solid #ef44444d;
   border-radius:8px;
   background:#321c2b;
@@ -220,6 +220,7 @@ h1,h2,h3,p{margin:0}
 }
 .profile-trash .icon { width:15px; height:15px; }
 .profile-row:hover .profile-trash,.profile-trash:focus-visible { opacity:1; pointer-events:auto; }
+.profile-trash:focus-visible { outline-color:#f87171; }
 @media (hover:none),(pointer:coarse) {
   .profile-trash { width:40px; height:40px; opacity:1; pointer-events:auto; }
 }
@@ -270,9 +271,10 @@ h1,h2,h3,p{margin:0}
 }
 .dashboard-button:disabled { opacity:.45; cursor:default; }
 @media (hover:hover) {
-  :is(.profile-tile,.profile-trash,.dashboard-button,.tool-menu summary,.date-picker__nav,.date-picker__day,.date-picker__footer button):hover:not(:disabled) {
+  :is(.profile-tile,button.dashboard-button,.tool-menu summary,.date-picker__nav,.date-picker__day,.date-picker__footer button):hover:not(:disabled) {
     border-color:#5cddfa;
   }
+  .profile-trash:hover { border-color:#f87171; }
   :is(.date-control__open,.number-control__step):hover:not(:focus-visible) {
     outline:1px solid #5cddfa;
     outline-offset:-1px;
@@ -337,7 +339,6 @@ h1,h2,h3,p{margin:0}
 @media (max-width:740px) {
   .profile-tile { grid-template-columns:minmax(0,1fr); gap:12px; }
   .profile-tile__stats { padding:11px 0 0; border-top:1px solid #303a55; border-left:0; }
-  .profile-trash { top:15px; transform:none; }
 }
 @media (max-width:480px) {
   .profile-tile__stats { grid-template-columns:repeat(2,minmax(0,1fr)); }
