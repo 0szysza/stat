@@ -1,155 +1,157 @@
-import { createNumberControls } from "./number-controls.mjs?v=20261122";
-import { createDatePicker } from "./date-picker.mjs?v=20261122";
-import { calculateRestock } from "./restock.mjs?v=20261111-1";
+import { calculateRestock, calculateRestockSchedule } from "./restock.mjs";
+import { byId, dateField, dateFormat, dateTimeFormat, readDate, setDateValue, timeFormat, validDate } from "./dashboard-ui.mjs";
 
-const $ = id => document.getElementById(id);
-const storageKey = "restock-calculator:v1";
-const units = ["days", "hours", "minutes"];
-const timeFormat = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
-const dateFormat = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-const dateInputFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
-let mode = "now";
-let nowStart = new Date();
+const units = { days: "", hours: 'max="23"', minutes: 'max="59"' };
+const durationFields = (prefix, title) => `<fieldset class="restock-duration">
+  <legend>${title}</legend>
+  <div class="restock-fields">
+    ${Object.entries(units).map(([unit, max]) => `<div class="field"><label for="${prefix}-${unit}">${unit}</label><input id="${prefix}-${unit}" type="number" min="0" ${max} step="1" inputmode="numeric" placeholder="0"></div>`).join("")}
+  </div>
+</fieldset>`;
 
-function setDateValue(id, date) {
-  const selected = new Date(date);
-  selected.setSeconds(0, 0);
-  $(id).dataset.value = selected.toISOString();
-  $(id).value = dateInputFormat.format(selected);
-}
-function readDate(input) {
-  const date = new Date(input.dataset.value);
-  return Number.isFinite(date.getTime()) ? date : null;
-}
-function setText(id, text) {
-  if ($(id).textContent !== text) $(id).textContent = text;
-}
-function durationFields() {
-  return Object.fromEntries(units.map(unit => [unit, $(`restock-${unit}`).value]));
-}
-function saveState() {
-  try {
-    localStorage.setItem(storageKey, JSON.stringify({
-      mode, nowStart: nowStart.toISOString(),
-      selectedStart: $("restock-start").dataset.value, ...durationFields()
-    }));
-  } catch {
-    // Calculations also work when device-local storage is unavailable.
+export function createRestockPanel(inputCard, resultCard, { onChange, closeDatePicker }) {
+  const field = name => byId(`restock-${name}`);
+  inputCard.innerHTML = `
+    <h3 id="restock-heading">Shop Restock</h3>
+    <div class="restock-inputs">
+      ${durationFields("restock-next", "Time until next restock")}
+      ${durationFields("restock-cycle", "Default restock interval")}
+      <div class="restock-reference">
+        <div class="field"><label for="restock-mode">Countdown starts</label><select id="restock-mode"><option value="now">From now</option><option value="time">From a time</option></select></div>
+        <div id="restock-reference-now" class="restock-reference-now">
+          <small id="restock-reference-text"></small>
+          <button type="button" class="dashboard-button" id="restock-use-now">Use current time</button>
+        </div>
+        <div id="restock-reference-time" hidden>${dateField("restock-start", "Start date and time")}</div>
+      </div>
+    </div>`;
+  resultCard.innerHTML = `
+    <h3 id="restock-result-heading">Shop Restock</h3>
+    <p class="dashboard-placeholder" id="restock-placeholder">Enter the time until the next restock above.</p>
+    <p class="account-message" id="restock-message" role="status"></p>
+    <div class="restock-results" id="restock-results" hidden>
+      <div>
+        <div class="eta-block"><span id="restock-caption"></span><strong id="restock-time"></strong><small id="restock-date"></small></div>
+        <div class="progress-track" role="progressbar" aria-label="Time elapsed until restock" aria-valuemin="0" aria-valuemax="100"><span id="restock-bar"></span></div>
+        <div class="stat"><span id="restock-countdown-label">Time left</span><strong id="restock-countdown"></strong></div>
+      </div>
+      <div id="restock-timeline" hidden>
+        <h4>Upcoming restocks</h4>
+        <ol class="restock-timeline" id="restock-upcoming"></ol>
+      </div>
+    </div>`;
+
+  let state;
+  let nowStart;
+  let timelineKey;
+  const getFields = prefix => Object.fromEntries(Object.keys(units).map(unit => [unit, field(`${prefix}-${unit}`).value]));
+  const empty = values => Object.values(values).every(value => value === "");
+  const badInput = prefix => Object.keys(units).some(unit => field(`${prefix}-${unit}`).validity.badInput);
+  const write = (name, value) => {
+    if (field(name).textContent !== value) field(name).textContent = value;
+  };
+
+  function capture() {
+    Object.assign(state, {
+      mode: field("mode").value, nowStart: nowStart.toISOString(), selectedStart: field("start").dataset.value,
+      ...getFields("next"), cycle: getFields("cycle"),
+    });
   }
-}
-function restoreState() {
-  setDateValue("restock-start", new Date());
-  try {
-    const state = JSON.parse(localStorage.getItem(storageKey) || "null");
-    if (!state || typeof state !== "object") return;
-    mode = state.mode === "time" ? "time" : "now";
-    const savedNow = typeof state.nowStart === "string" ? new Date(state.nowStart) : null;
-    if (savedNow && Number.isFinite(savedNow.getTime())) nowStart = savedNow;
-    const selected = typeof state.selectedStart === "string" ? new Date(state.selectedStart) : null;
-    if (selected && Number.isFinite(selected.getTime())) setDateValue("restock-start", selected);
-    for (const unit of units) {
-      if (typeof state[unit] === "string" && state[unit].length <= 100) $(`restock-${unit}`).value = state[unit];
+
+  function syncMode() {
+    const fromNow = field("mode").value === "now";
+    field("reference-now").hidden = !fromNow;
+    field("reference-time").hidden = fromNow;
+    write("reference-text", dateTimeFormat.format(nowStart));
+  }
+
+  function restore(saved) {
+    state = saved;
+    nowStart = validDate(saved.nowStart) || new Date();
+    field("mode").value = saved.mode === "time" ? "time" : "now";
+    setDateValue("restock-start", validDate(saved.selectedStart) || nowStart);
+    for (const [prefix, values] of [["next", saved], ["cycle", saved.cycle]]) {
+      for (const unit of Object.keys(units)) {
+        const value = values?.[unit];
+        field(`${prefix}-${unit}`).value = typeof value === "string" ? value : "";
+      }
     }
-  } catch {
-    // Ignore missing or malformed saved settings.
-  }
-}
-function syncMode() {
-  $("restock-now-field").hidden = mode !== "now";
-  $("restock-time-field").hidden = mode !== "time";
-  document.querySelectorAll("[data-restock-mode]").forEach(button => {
-    const active = button.dataset.restockMode === mode;
-    button.classList.toggle("is-active", active);
-    button.setAttribute("aria-pressed", String(active));
-  });
-}
-function render() {
-  $("restock-now").value = dateInputFormat.format(nowStart);
-  const fields = durationFields();
-  let error = "";
-  for (const unit of units) {
-    const input = $(`restock-${unit}`);
-    input.setAttribute("aria-invalid", String(!input.validity.valid));
-    if (!input.validity.valid && !error) {
-      error = unit === "days" ? "Enter a whole number of days, zero or above."
-        : `Enter ${unit} as a whole number from 0 to ${input.max}.`;
-    }
-  }
-  const empty = units.every(unit => fields[unit].trim() === "");
-  const start = mode === "now" ? nowStart : readDate($("restock-start"));
-  const result = !error && !empty ? calculateRestock(start, fields) : null;
-  error ||= result?.error || "";
-  const valid = result && !error;
-  setText("restock-message", error);
-  if (!valid) {
-    setText("restock-result-title", "Shop restocks at");
-    for (const id of ["restock-result-time", "restock-result-date", "restock-quick-time", "restock-countdown", "restock-summary", "restock-progress-text"]) setText(id, "—");
-    setText("restock-countdown-label", "Time left");
-    $("restock-progress-bar").style.width = "0%";
-    $("restock-progress-bar").parentElement.setAttribute("aria-valuenow", "0");
-    return;
-  }
-  const remaining = result.resetAt.getTime() - Date.now();
-  const restocked = remaining <= 0;
-  setText("restock-result-title", restocked ? "Shop restocked at" : "Shop restocks at");
-  setText("restock-result-time", timeFormat.format(result.resetAt));
-  setText("restock-quick-time", timeFormat.format(result.resetAt));
-  setText("restock-result-date", dateFormat.format(result.resetAt));
-  setText("restock-countdown-label", restocked ? "Status" : "Time left");
-  const totalSeconds = Math.max(0, Math.ceil(remaining / 1000));
-  const days = Math.floor(totalSeconds / 86400);
-  const hours = Math.floor(totalSeconds % 86400 / 3600);
-  const minutes = Math.floor(totalSeconds % 3600 / 60);
-  const seconds = totalSeconds % 60;
-  setText("restock-countdown", restocked ? "Restocked" : `${days ? days + "d " : ""}${hours}h ${minutes}m ${seconds}s`);
-  setText("restock-summary", dateInputFormat.format(start));
-  const progress = result.durationMs === 0 ? (restocked ? 100 : 0) : Math.max(0, Math.min(100, (1 - remaining / result.durationMs) * 100));
-  const percent = progress.toFixed(1);
-  setText("restock-progress-text", `${percent}%`);
-  $("restock-progress-bar").style.width = `${progress}%`;
-  $("restock-progress-bar").parentElement.setAttribute("aria-valuenow", percent);
-}
-
-const { init: initNumberControls } = createNumberControls();
-const { close: closeDatePicker } = createDatePicker({ ids: ["restock-start"], readDate, setDateValue, initNumberControls, onChange: () => { render(); saveState(); } });
-
-const toolMenu = document.querySelector(".tool-menu");
-document.addEventListener("pointerdown", event => {
-  if (!toolMenu.contains(event.target)) toolMenu.open = false;
-});
-toolMenu.addEventListener("keydown", event => {
-  if (event.key === "Escape") {
-    toolMenu.open = false;
-    toolMenu.querySelector("summary").focus();
-  }
-});
-document.querySelectorAll("[data-restock-mode]").forEach(button => {
-  button.addEventListener("click", () => {
-    if (mode === button.dataset.restockMode) return;
-    closeDatePicker();
-    mode = button.dataset.restockMode;
-    if (mode === "now") nowStart = new Date();
     syncMode();
-    render();
-    saveState();
-  });
-});
-for (const unit of units) {
-  $(`restock-${unit}`).addEventListener("input", () => {
-    if (mode === "now") nowStart = new Date();
-    render();
-    saveState();
-  });
+    capture();
+  }
+
+  function render(now) {
+    const fromNow = field("mode").value === "now";
+    const start = fromNow ? nowStart : readDate(field("start"));
+    const next = getFields("next");
+    const cycle = getFields("cycle");
+    const first = badInput("next") ? { error: "Enter the next restock delay in whole days, hours and minutes." }
+      : empty(next) ? null : calculateRestock(start, next);
+    const valid = first && !first.error;
+    const schedule = badInput("cycle") ? { error: "Enter the restock interval in whole days, hours and minutes." }
+      : valid && !empty(cycle) ? calculateRestockSchedule(first, cycle, now) : null;
+    const recurring = schedule && !schedule.error;
+    const invalidInput = result => result?.error || "";
+    write("message", invalidInput(first) || invalidInput(schedule));
+    field("placeholder").hidden = Boolean(first);
+    field("results").hidden = !valid;
+    if (!valid) return;
+
+    const nextTime = recurring ? schedule.upcoming[0] : first.resetAt;
+    const remaining = nextTime.getTime() - now.getTime();
+    const duration = recurring ? nextTime.getTime() - schedule.startMs : first.durationMs;
+    const progress = duration === 0 ? (remaining <= 0 ? 100 : 0) : Math.max(0, Math.min(100, (1 - remaining / duration) * 100));
+    const total = Math.max(0, Math.ceil(remaining / 1000));
+    const days = Math.floor(total / 86400);
+    const hours = Math.floor(total % 86400 / 3600);
+    const minutes = Math.floor(total % 3600 / 60);
+    write("caption", remaining > 0 ? "Next restock at" : "Shop restocked at");
+    write("time", timeFormat.format(nextTime));
+    write("date", dateFormat.format(nextTime));
+    write("countdown-label", remaining > 0 ? "Time left" : "Status");
+    write("countdown", remaining > 0 ? `${days ? days + "d " : ""}${hours}h ${minutes}m ${total % 60}s` : "Restocked");
+    field("bar").style.width = `${progress}%`;
+    field("bar").parentElement.setAttribute("aria-valuenow", progress.toFixed(1));
+
+    field("timeline").hidden = !recurring;
+    if (!recurring) return;
+    const dates = schedule.upcoming;
+    const key = dates.map(date => date.getTime()).join(",");
+    if (key === timelineKey) return;
+    timelineKey = key;
+    field("upcoming").replaceChildren(...dates.map((date, index) => {
+      const row = document.createElement("li");
+      const label = document.createElement("span");
+      label.textContent = index === 0 ? "Next restock" : `Restock ${index + 1}`;
+      const when = document.createElement("time");
+      when.dateTime = date.toISOString();
+      when.textContent = `~ ${dateTimeFormat.format(date)}`;
+      row.append(label, when);
+      return row;
+    }));
+  }
+
+  function connect() {
+    inputCard.addEventListener("input", event => {
+      if (!event.target.matches("input") || event.target.closest(".date-picker")) return;
+      if (event.target.id.startsWith("restock-next-") && field("mode").value === "now") {
+        nowStart = new Date();
+        syncMode();
+      }
+      onChange();
+    });
+    field("mode").addEventListener("change", () => {
+      closeDatePicker();
+      if (field("mode").value === "now") nowStart = new Date();
+      syncMode();
+      onChange();
+    });
+    field("use-now").addEventListener("click", () => {
+      nowStart = new Date();
+      syncMode();
+      onChange();
+    });
+  }
+
+  return { connect, restore, capture, render };
 }
-$("restock-use-now").addEventListener("click", () => {
-  nowStart = new Date();
-  render();
-  saveState();
-});
-restoreState();
-syncMode();
-initNumberControls($("shop-timer-title").closest("section"));
-render();
-setInterval(render, 1000);
-document.addEventListener("visibilitychange", () => { if (!document.hidden) render(); });
-window.addEventListener("pageshow", render);

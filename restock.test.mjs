@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calculateRestock } from "./restock.mjs";
+import { calculateRestock, calculateRestockSchedule } from "./restock.mjs";
 
 test("adds a shop countdown across multiple days", () => {
   const result = calculateRestock(new Date("2026-11-11T20:30:00Z"), {days:"2",hours:"14",minutes:"12"});
@@ -36,4 +36,22 @@ test("rejects a date outside the Date range without mutating the start", () => {
   const start = new Date(8640000000000000);
   assert.ok(calculateRestock(start, {minutes:1}).error);
   assert.equal(start.getTime(), 8640000000000000);
+});
+test("the first restock delay anchors five upcoming restocks at the full interval", () => {
+  const start = new Date("2026-12-02T12:00:00Z");
+  const first = calculateRestock(start, { minutes: "30" });
+  const schedule = calculateRestockSchedule(first, { hours: "2" }, start);
+  assert.deepEqual(schedule.upcoming.map(date => date.toISOString().slice(11, 16)), ["12:30", "14:30", "16:30", "18:30", "20:30"]);
+  assert.equal(schedule.startMs, start.getTime());
+});
+
+test("the schedule rolls forward at a cycle boundary and validates repetition", () => {
+  const start = new Date("2026-12-02T12:00:00Z");
+  const first = calculateRestock(start, { minutes: "30" });
+  const now = new Date("2026-12-02T16:30:00Z");
+  const schedule = calculateRestockSchedule(first, { hours: "2" }, now);
+  assert.equal(schedule.upcoming[0].toISOString(), "2026-12-02T18:30:00.000Z");
+  assert.equal(schedule.startMs, now.getTime());
+  assert.match(calculateRestockSchedule(first, { minutes: "0" }, now).error, /above zero/);
+  assert.match(calculateRestockSchedule(first, { hours: "24" }, now).error, /hours/);
 });

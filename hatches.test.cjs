@@ -1,46 +1,65 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const vm = require("node:vm");
-const source = fs.readFileSync("app.js", "utf8");
-const prefix = source.slice(0, source.indexOf("function setDateValue")).replace(/^import .*;\s*$/gm, "");
-const storage = source.match(/^const storageKey = .*;$/m)[0];
-function config(stat) {
-  return vm.runInNewContext(prefix + "\n" + storage + "\n({statUnit,statLabel,storageKey,accountCount,calculatorMode,markup:accountMarkup(accounts[0]),read: amountInput('test','1M')})",
-    { document: { body: { dataset: { stat } } }, Intl, Map,
-      formatAmount: String, parseAmount: Number, stepAmount: () => {} });
-}
-test("Hatches shares Bubble defaults and fields with separate saved data", () => {
-  const hatch = config("hatches"), bubble = config("bubble"), rebirth = config("rebirth");
-  assert.equal(hatch.accountCount, bubble.accountCount);
-  assert.equal(hatch.calculatorMode, bubble.calculatorMode);
-  assert.equal(hatch.accountCount, 1);
-  assert.equal(hatch.calculatorMode, "interval");
-  assert.equal(hatch.statUnit, "hatches");
-  assert.match(hatch.markup, /Starting hatches/);
-  assert.match(hatch.markup, /Target hatches/);
-  assert.match(hatch.markup, /Hatches gained/);
-  assert.doesNotMatch(hatch.markup, /bubbles|rebirths<\/label>/);
-  assert.equal(hatch.markup.replaceAll("hatches","bubbles").replaceAll("Hatches","Bubbles").replaceAll("Hatch","Bubble"), bubble.markup);
-  assert.equal(hatch.storageKey, "hatches-calculator:v1");
-  assert.equal(bubble.storageKey, "bubble-calculator:v1");
-  assert.equal(rebirth.storageKey, "rebirth-calculator:v1");
-  assert.equal(rebirth.accountCount, 2);
-  assert.equal(rebirth.calculatorMode, "goal");
-});
-test("Default redirect and all calculator navigation include Hatches", () => {
+
+const storage = values => ({ getItem: key => JSON.stringify(values[key] ?? null) });
+
+test("legacy calculator links redirect to their sections on the account dashboard", () => {
   const root = fs.readFileSync("index.html", "utf8");
-  assert.equal((root.match(/\.\/hatches\//g)||[]).length, 3);
-  assert.doesNotMatch(root, /\.\/bubble\//);
-  assert.match(root, /location.search \+ location.hash/);
-  for (const stat of ["hatches", "bubble", "rebirth", "restock"]) {
-    const html = fs.readFileSync(stat + "/index.html", "utf8");
-    const nav = html.match(/<nav class="stat-nav"[\s\S]*?<\/nav>/)[0];
-    assert.match(nav, /href="\/stat\/hatches\/"/);
-    assert.equal((nav.match(/aria-current="page"/g)||[]).length, 1);
-    assert.match(nav, new RegExp('href="/stat/' + stat + '/" aria-current="page"'));
+  assert.doesNotMatch(root, /http-equiv="refresh"|class="stat-nav"/);
+  assert.match(root, /id="metric-inputs"[\s\S]+id="metric-results"/);
+  for (const [page, anchor] of [["hatches", "hatches"], ["bubble", "bubble"], ["rebirth", "rebirth"], ["restock", "shop-restock"]]) {
+    const html = fs.readFileSync(page + "/index.html", "utf8");
+    assert.ok(html.includes('url=../#' + anchor));
+    assert.match(html, /location.search \+ \(location.hash \|\|/);
     assert.doesNotMatch(html, /og:image|twitter:image|summary_large_image/);
   }
 });
 
+test("migration combines named accounts and preserves independent goal and interval inputs", async () => {
+  const { loadProfiles } = await import("./profile-state.mjs");
+  const snapshot = "2026-11-29T12:15:00.000Z";
+  const sample = storage({
+    "hatches-calculator:v1": {
+      accountCount: 2, calculatorMode: "interval",
+      accounts: { main: { name: "Main" }, alt: { name: "Alt" } },
+      modes: {
+        goal: { snapshot, accounts: { main: { current: "1M", target: "2M", rebirths: "22K", minutes: "10" } } },
+        interval: { snapshot, durationMode: "until", end: "2026-11-29T15:15:00.000Z", accounts: { main: { current: "1.5M", rebirths: "24K", minutes: "10" } } },
+      },
+    },
+    "bubble-calculator:v1": {
+      accountCount: 2,
+      accounts: { main: { name: "Alt", current: "300B" }, alt: { name: "Main", current: "1T", rebirths: "650B" } },
+    },
+    "rebirth-calculator:v1": {
+      accountCount: 1,
+      accounts: { main: { name: "Different account", current: "1000" }, alt: { name: "Account 2", current: "9000" }, alt2: { name: "Account 3" } },
+    },
+    "restock-calculator:v1": { mode: "time", selectedStart: snapshot, hours: "1" },
+  });
+  const result = loadProfiles(sample);
+  assert.deepEqual(result.profiles.map(profile => profile.name), ["Main", "Alt", "Different account"]);
+  const [main, alt, other] = result.profiles;
+  assert.equal(result.activeId, main.id);
+  assert.equal(main.stats.hatches.option, "until");
+  assert.equal(main.stats.hatches.goal.target, "2M");
+  assert.equal(main.stats.hatches.interval.amount, "24K");
+  assert.equal(main.stats.hatches.interval.snapshot, snapshot);
+  assert.equal(main.stats.bubble.goal.amount, "650B");
+  assert.equal(alt.stats.bubble.goal.current, "300B");
+  assert.equal(alt.stats.rebirth.goal.current, "9000");
+  assert.equal(other.stats.rebirth.goal.current, "1000");
+  assert.equal(main.restock.selectedStart, snapshot);
+  assert.deepEqual(alt.restock, {});
+});
 
+test("an intentionally empty saved account list is not repopulated from old state", async () => {
+  const { loadProfiles, profileStorageKey, addProfile } = await import("./profile-state.mjs");
+  const saved = { nextId: 7, activeId: null, profiles: [] };
+  const state = loadProfiles(storage({ [profileStorageKey]: saved, "restock-calculator:v1": { days: "1" } }));
+  assert.deepEqual(state, saved);
+  assert.equal(addProfile(state, "New alt").id, 7);
+  assert.equal(state.activeId, 7);
+  assert.deepEqual(state.profiles[0].restock, {});
+});
