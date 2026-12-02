@@ -183,17 +183,17 @@ h1,h2,h3,p{margin:0}
 .profile-header h1:focus-visible { outline:none; }
 .profile-list {
   display:grid;
-  grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));
-  gap:14px;
+  gap:10px;
   margin-top:20px;
 }
 .profile-tile {
-  display:flex;
+  display:grid;
+  grid-template-columns:minmax(180px,1fr) minmax(0,3fr);
   align-items:center;
-  gap:14px;
+  gap:22px;
   min-width:0;
-  min-height:98px;
-  padding:16px;
+  min-height:86px;
+  padding:14px 18px;
   border:1px solid #303a55;
   border-radius:12px;
   background:#15192d;
@@ -206,6 +206,8 @@ h1,h2,h3,p{margin:0}
   transition:background .15s,border-color .15s;
 }
 .profile-tile:hover { border-color:#4c8198; background:#1b263b; }
+.profile-tile__identity { display:flex; align-items:center; gap:13px; min-width:0; }
+.profile-tile__identity strong { min-width:0; }
 .profile-tile__icon {
   display:grid;
   place-items:center;
@@ -217,6 +219,18 @@ h1,h2,h3,p{margin:0}
   color:#a5efff;
 }
 .profile-tile__icon .icon { width:21px; height:21px; }
+.profile-tile__stats {
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.3fr);
+  gap:10px 16px;
+  padding-left:22px;
+  border-left:1px solid #303a55;
+  min-width:0;
+}
+.profile-tile__stat { display:grid; align-content:start; gap:5px; min-width:0; }
+.profile-tile__caption { color:#a0aec3; font-size:13px; font-weight:550; }
+.profile-tile__stat strong { font-size:15px; font-weight:700; font-variant-numeric:tabular-nums; }
+.profile-tile__stat--restock strong { color:#a5efff; }
 .profile-actions,.profile-editor__actions { display:flex; flex-wrap:wrap; gap:7px; min-width:0; }
 .profile-actions { margin-left:auto; }
 .dashboard-button {
@@ -289,6 +303,13 @@ h1,h2,h3,p{margin:0}
   .dashboard-grid,.restock-inputs { grid-template-columns:1fr; }
   .restock-results { grid-template-columns:1fr; }
   .dashboard-card:last-child .date-picker:not(.is-floating) { left:0; right:auto; }
+}
+@media (max-width:740px) {
+  .profile-tile { grid-template-columns:minmax(0,1fr); gap:12px; }
+  .profile-tile__stats { padding:11px 0 0; border-top:1px solid #303a55; border-left:0; }
+}
+@media (max-width:480px) {
+  .profile-tile__stats { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
 @media (max-width:430px) {
   .profile-actions { margin-left:0; }
