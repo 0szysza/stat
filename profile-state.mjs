@@ -20,11 +20,28 @@ export function readSaved(storage, key) {
 }
 
 export function addProfile(state, name) {
-  const number = state.nextId++;
-  const profile = { id: number, name: name || `Account ${number}`, stats: {}, restock: {} };
+  const nameKey = value => value.trim().replace(/\s+/g, " ").toLowerCase();
+  const index = name ? state.archivedProfiles?.findLastIndex(profile => nameKey(profile.name) === nameKey(name)) ?? -1 : -1;
+  let profile;
+  if (index >= 0) {
+    [profile] = state.archivedProfiles.splice(index, 1);
+    profile.name = name;
+  } else {
+    const id = state.nextId++;
+    profile = { id, name: name || `Account ${id}`, stats: {}, restock: {} };
+  }
   state.profiles.push(profile);
-  state.activeId = number;
+  state.activeId = profile.id;
   return profile;
+}
+
+export function archiveProfile(state, profile) {
+  const index = state.profiles.indexOf(profile);
+  if (index < 0) return false;
+  state.profiles.splice(index, 1);
+  (state.archivedProfiles ??= []).push(profile);
+  if (state.activeId === profile.id) state.activeId = state.profiles[0]?.id ?? null;
+  return true;
 }
 
 function legacyMode(mode, key) {
