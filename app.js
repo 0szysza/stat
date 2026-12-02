@@ -29,7 +29,6 @@ const sortMenu = createSortMenu(byId("profile-sort"), state.accountSort, value =
   persist();
   applyAccountOrder();
 });
-const metricControls = byId("account-metric-options");
 let activeProfile;
 let editorMode;
 let profileToRemove;
@@ -47,6 +46,9 @@ const restocks = [
   { key: "restock", id: "restock", title: "Shop Restock", inputCard: byId("shop-restock"), resultCard: byId("shop-results") },
   { key: "darkMarketRestock", id: "market-restock", title: "Dark Market Restock", inputCard: byId("dark-market-restock"), resultCard: byId("dark-market-results") },
 ].map(config => ({ ...config, ...createRestockPanel(config, actions) }));
+const calculators = [...panels, ...restocks];
+for (const panel of calculators) addMetricSwitch(panel);
+
 const { close: closeDatePicker } = createDatePicker({
   ids: [...panels.flatMap(panel => panel.dateIds), ...restocks.map(panel => panel.dateId)],
   readDate, setDateValue, initNumberControls, onChange: update,
@@ -70,11 +72,15 @@ function render() {
     if (restocks.some(({ key }) => sortMenu.value.startsWith(`${key}:`))) applyAccountOrder();
     return;
   }
-  for (const panel of [...panels, ...restocks]) panel.render(now);
+  for (const panel of calculators) {
+    if (!panel.fields.disabled) panel.render(now);
+  }
 }
 
 function update() {
-  for (const panel of [...panels, ...restocks]) panel.capture();
+  for (const panel of calculators) {
+    if (!panel.fields.disabled) panel.capture();
+  }
   persist();
   render();
 }
@@ -168,16 +174,54 @@ function renderProfileTitle(profile) {
   byId("profile-identity").replaceChildren(createProfileBadge(profile), title);
 }
 
-function applyMetricVisibility() {
+function addMetricSwitch(panel) {
+  const { inputCard } = panel;
+  const heading = inputCard.querySelector("h3");
+  const header = document.createElement("div");
+  header.className = "dashboard-card__header";
+  const toggle = document.createElement("label");
+  toggle.className = "account-metric-toggle";
+  const input = document.createElement("input");
+  input.type = "checkbox";
+  input.setAttribute("role", "switch");
+  input.setAttribute("aria-label", `Disable ${heading.textContent}`);
+  const track = document.createElement("span");
+  track.className = "account-metric-toggle__track";
+  track.setAttribute("aria-hidden", "true");
+  toggle.append(input, track);
+
+  const fields = document.createElement("fieldset");
+  fields.className = "dashboard-card__fields";
+  fields.append(...Array.from(inputCard.children).slice(1));
+  header.append(heading, toggle);
+  inputCard.append(header, fields);
+  panel.fields = fields;
+  panel.switchInput = input;
+
+  input.addEventListener("change", () => {
+    closeDatePicker();
+    const hiddenMetrics = new Set(activeProfile.hiddenMetrics);
+    if (input.checked) hiddenMetrics.add(panel.key);
+    else hiddenMetrics.delete(panel.key);
+    activeProfile.hiddenMetrics = [...hiddenMetrics];
+    applyMetricSwitches();
+    persist();
+    render();
+  });
+}
+
+function applyMetricSwitches() {
   const hiddenMetrics = new Set(activeProfile.hiddenMetrics);
-  const sections = [...panels, ...restocks];
-  for (const panel of sections) {
-    const hidden = hiddenMetrics.has(panel.key);
-    panel.inputCard.hidden = hidden;
-    panel.resultCard.hidden = hidden;
+  for (const { key, fields, switchInput, inputCard, resultCard, hidePoint } of calculators) {
+    const disabled = hiddenMetrics.has(key);
+    fields.disabled = disabled;
+    switchInput.checked = disabled;
+    switchInput.parentElement.title = `${disabled ? "Enable" : "Disable"} ${inputCard.querySelector("h3").textContent}`;
+    inputCard.classList.toggle("is-disabled", disabled);
+    resultCard.classList.toggle("is-disabled", disabled);
+    resultCard.inert = disabled;
+    if (disabled) hidePoint?.();
   }
-  byId("results-heading").closest("section").hidden = sections.every(panel => hiddenMetrics.has(panel.key));
-  for (const choice of metricControls.querySelectorAll("input")) choice.checked = !hiddenMetrics.has(choice.value);
 }
 
 function applyAccountOrder() {
@@ -274,11 +318,12 @@ function showView(id, { focus = false } = {}) {
 
   renderProfileTitle(activeProfile);
   state.activeId = activeProfile.id;
-  applyMetricVisibility();
   for (const panel of panels) panel.restore(activeProfile.stats);
   for (const panel of restocks) panel.restore(activeProfile[panel.key] ??= {});
+  applyMetricSwitches();
+  const now = new Date();
+  for (const panel of calculators) panel.render(now);
   persist();
-  render();
   if (focus) byId("profile-title").focus({ preventScroll: true });
 }
 
@@ -319,16 +364,6 @@ function openEditor(mode, profile) {
 }
 
 byId("profile-add").addEventListener("click", () => openEditor("add"));
-metricControls.addEventListener("change", event => {
-  if (!activeProfile) return;
-  const { value, checked } = event.target;
-  const hiddenMetrics = new Set(activeProfile.hiddenMetrics);
-  if (checked) hiddenMetrics.delete(value);
-  else hiddenMetrics.add(value);
-  activeProfile.hiddenMetrics = [...hiddenMetrics];
-  applyMetricVisibility();
-  persist();
-});
 byId("profile-back").addEventListener("click", returnToAccounts);
 byId("profile-rename").addEventListener("click", () => openEditor("rename"));
 byId("profile-cancel").addEventListener("click", () => editor.close());
