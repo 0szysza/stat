@@ -24,18 +24,16 @@ try {
 }
 
 const state = loadProfiles(storage);
-const hiddenMetrics = new Set(Array.isArray(state.hiddenMetrics) ? state.hiddenMetrics : []);
 const sortMenu = createSortMenu(byId("profile-sort"), state.accountSort, value => {
   state.accountSort = value;
   persist();
   applyAccountOrder();
 });
-const displayMenu = byId("profile-display");
+const metricControls = byId("account-metric-options");
 let activeProfile;
 let editorMode;
 let profileToRemove;
 let accountRows = [];
-let upcomingKey;
 const { init: initNumberControls } = createNumberControls({
   isAmountInput: input => input.hasAttribute("data-stat-amount"),
   stepAmount,
@@ -56,7 +54,6 @@ const { close: closeDatePicker } = createDatePicker({
 initNumberControls(byId("profile-dashboard"));
 panels.forEach(panel => panel.connect());
 restocks.forEach(panel => panel.connect());
-applyMetricVisibility();
 
 function persist() {
   try {
@@ -69,7 +66,7 @@ function persist() {
 function render() {
   const now = new Date();
   if (!activeProfile) {
-    refreshOverviewRestocks(now);
+    refreshTileRestocks(now);
     if (restocks.some(({ key }) => sortMenu.value.startsWith(`${key}:`))) applyAccountOrder();
     return;
   }
@@ -102,53 +99,32 @@ function statPreview(values, config) {
 }
 
 function restockPreview(settings, now) {
-  if (!hasRestockDuration(settings)) return { date: null, upcoming: [] };
+  if (!hasRestockDuration(settings)) return {};
   const start = validDate(settings.mode === "time" ? settings.selectedStart : settings.nowStart);
   const first = calculateRestock(start, settings);
-  if (!first.resetAt) return { date: null, upcoming: [] };
+  if (!first.resetAt) return {};
   const schedule = hasRestockDuration(settings.cycle) ? calculateRestockSchedule(first, settings.cycle, now) : null;
-  const upcoming = schedule?.upcoming ?? (first.resetAt > now ? [first.resetAt] : []);
-  return { date: upcoming[0] ?? first.resetAt, upcoming };
+  return { date: schedule?.upcoming?.[0] ?? first.resetAt, following: schedule?.upcoming?.[1] };
 }
 
-function renderRestockPreview(element, date, now) {
-  const format = date?.toDateString() === now.toDateString() ? timeFormat : shortRestockDate;
-  const text = date ? (date > now ? `~${format.format(date)}` : "Restocked") : missingValue;
-  if (element.textContent !== text) element.textContent = text;
-  element.title = date ? dateTimeFormat.format(date) : "";
-}
-
-function refreshOverviewRestocks(now) {
-  const upcoming = [];
+function refreshTileRestocks(now) {
+  const format = date => (date.toDateString() === now.toDateString() ? timeFormat : shortRestockDate).format(date);
   for (const account of accountRows) {
-    for (const { key, title } of restocks) {
-      const { date, upcoming: dates } = restockPreview(account.profile[key], now);
+    for (const [key, { next, after }] of Object.entries(account.restockElements)) {
+      const { date, following } = restockPreview(account.profile[key], now);
       account.sortValues[key] = date && date > now ? { value: date.getTime(), group: 0 } : null;
-      const element = account.restockElements[key];
-      if (!element) continue;
-      renderRestockPreview(element, date, now);
-      for (const when of dates) upcoming.push({ profile: account.profile, title, when });
+      const text = date ? (date > now ? `~${format(date)}` : "Restocked") : missingValue;
+      if (next.textContent !== text) next.textContent = text;
+      next.title = date ? dateTimeFormat.format(date) : "";
+      after.hidden = !following;
+      if (following) {
+        const label = `Then ~${format(following)}`;
+        if (after.textContent !== label) after.textContent = label;
+        after.dateTime = following.toISOString();
+        after.title = dateTimeFormat.format(following);
+      }
     }
   }
-  const next = upcoming.sort((a, b) => a.when - b.when).slice(0, 5);
-  const signature = JSON.stringify(next.map(({ profile, title, when }) => [profile.id, profile.name, title, when]));
-  if (signature === upcomingKey) return;
-  upcomingKey = signature;
-  const list = byId("overview-restocks-list");
-  list.replaceChildren(...next.map(({ profile, title, when }) => {
-    const row = document.createElement("li");
-    const account = document.createElement("strong");
-    const market = document.createElement("span");
-    const time = document.createElement("time");
-    account.textContent = profile.name;
-    market.textContent = title;
-    time.dateTime = when.toISOString();
-    time.textContent = `~${dateTimeFormat.format(when)}`;
-    row.append(account, market, time);
-    return row;
-  }));
-  list.hidden = !next.length;
-  byId("overview-restocks-empty").hidden = Boolean(next.length);
 }
 
 function tileStat(label, text, detail) {
@@ -193,17 +169,15 @@ function renderProfileTitle(profile) {
 }
 
 function applyMetricVisibility() {
+  const hiddenMetrics = new Set(activeProfile.hiddenMetrics);
   const sections = [...panels, ...restocks];
   for (const panel of sections) {
     const hidden = hiddenMetrics.has(panel.key);
     panel.inputCard.hidden = hidden;
     panel.resultCard.hidden = hidden;
   }
-  const allHidden = sections.every(panel => hiddenMetrics.has(panel.key));
-  byId("inputs-heading").closest("section").hidden = allHidden;
-  byId("results-heading").closest("section").hidden = allHidden;
-  byId("overview-restocks").hidden = restocks.every(panel => hiddenMetrics.has(panel.key));
-  for (const choice of displayMenu.querySelectorAll("input")) choice.checked = !hiddenMetrics.has(choice.value);
+  byId("results-heading").closest("section").hidden = sections.every(panel => hiddenMetrics.has(panel.key));
+  for (const choice of metricControls.querySelectorAll("input")) choice.checked = !hiddenMetrics.has(choice.value);
 }
 
 function applyAccountOrder() {
@@ -220,6 +194,7 @@ function renderAccounts() {
   const selector = byId("profile-list");
   const now = new Date();
   accountRows = state.profiles.map(profile => {
+    const hiddenMetrics = new Set(profile.hiddenMetrics);
     const row = document.createElement("div");
     row.className = "profile-row";
     const account = { row, profile, sortValues: {}, restockElements: {} };
@@ -238,19 +213,24 @@ function renderAccounts() {
     stats.className = "profile-tile__stats";
     stats.id = `profile-tile-stats-${profile.id}`;
     for (const [key, config] of Object.entries(metrics)) {
+      if (hiddenMetrics.has(key)) continue;
       const stat = profile.stats[key];
       const goal = stat?.option === "goal";
       const preview = statPreview(stat?.[goal ? "goal" : "interval"], config)
         || statPreview(stat?.[goal ? "interval" : "goal"], config);
       if (preview) account.sortValues[key] = preview.sort;
-      if (!hiddenMetrics.has(key)) stats.append(tileStat(config.label, preview?.text ?? missingValue, preview?.detail).element);
+      stats.append(tileStat(config.label, preview?.text ?? missingValue, preview?.detail).element);
     }
     for (const { key, title } of restocks) {
       if (hiddenMetrics.has(key)) continue;
       const restockStat = tileStat(title, missingValue);
       restockStat.element.classList.add("profile-tile__stat--restock");
+      const after = document.createElement("time");
+      after.className = "profile-tile__next-restock";
+      after.hidden = true;
+      restockStat.element.append(after);
       stats.append(restockStat.element);
-      account.restockElements[key] = restockStat.value;
+      account.restockElements[key] = { next: restockStat.value, after };
     }
     if (stats.childElementCount) {
       stats.style.setProperty("--stat-count", String(stats.childElementCount));
@@ -271,7 +251,7 @@ function renderAccounts() {
     row.append(button, remove);
     return account;
   });
-  refreshOverviewRestocks(now);
+  refreshTileRestocks(now);
   selector.replaceChildren(...orderAccounts(accountRows, sortMenu.value).map(account => account.row));
   selector.hidden = !state.profiles.length;
   byId("profile-empty").hidden = Boolean(state.profiles.length);
@@ -294,6 +274,7 @@ function showView(id, { focus = false } = {}) {
 
   renderProfileTitle(activeProfile);
   state.activeId = activeProfile.id;
+  applyMetricVisibility();
   for (const panel of panels) panel.restore(activeProfile.stats);
   for (const panel of restocks) panel.restore(activeProfile[panel.key] ??= {});
   persist();
@@ -338,14 +319,15 @@ function openEditor(mode, profile) {
 }
 
 byId("profile-add").addEventListener("click", () => openEditor("add"));
-displayMenu.addEventListener("change", event => {
+metricControls.addEventListener("change", event => {
+  if (!activeProfile) return;
   const { value, checked } = event.target;
+  const hiddenMetrics = new Set(activeProfile.hiddenMetrics);
   if (checked) hiddenMetrics.delete(value);
   else hiddenMetrics.add(value);
-  state.hiddenMetrics = [...hiddenMetrics];
+  activeProfile.hiddenMetrics = [...hiddenMetrics];
   applyMetricVisibility();
   persist();
-  renderAccounts();
 });
 byId("profile-back").addEventListener("click", returnToAccounts);
 byId("profile-rename").addEventListener("click", () => openEditor("rename"));
@@ -371,7 +353,6 @@ byId("profile-form").addEventListener("submit", event => {
 const toolMenu = document.querySelector(".tool-menu");
 document.addEventListener("pointerdown", event => {
   if (!toolMenu.contains(event.target)) toolMenu.open = false;
-  if (!displayMenu.contains(event.target)) displayMenu.open = false;
   if (!event.target.closest(".progress-inspector")) panels.forEach(panel => panel.hidePoint());
 });
 toolMenu.addEventListener("keydown", event => {
