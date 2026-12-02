@@ -96,24 +96,46 @@
       <div class="profile-header__title">
         <h1 id="accounts-title" tabindex="-1">Accounts</h1>
         <div class="profile-overview-actions">
-          <label class="profile-sort" for="profile-sort"><span>Sort by</span>
-            <select class="dashboard-button" id="profile-sort">
-              <option value="default">Default</option>
-              <option value="restock:asc">Restock: soonest first</option>
-              <option value="restock:desc">Restock: latest first</option>
-              <option value="hatches:desc">Hatches: high to low</option>
-              <option value="hatches:asc">Hatches: low to high</option>
-              <option value="bubble:desc">Bubbles: high to low</option>
-              <option value="bubble:asc">Bubbles: low to high</option>
-              <option value="rebirth:desc">Rebirths: high to low</option>
-              <option value="rebirth:asc">Rebirths: low to high</option>
-            </select>
-          </label>
+          <div class="profile-sort" id="profile-sort">
+            <button type="button" class="dashboard-button profile-sort__trigger" aria-label="Sort accounts: Default" aria-controls="profile-sort-menu" aria-haspopup="menu" aria-expanded="false">
+              <svg class="icon profile-sort__filter" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M3 4a1 1 0 0 0-.8 1.6l7.2 9v5.3a1 1 0 0 0 1.5.9l3-1.6a1 1 0 0 0 .5-.9v-3.7l7.3-9A1 1 0 0 0 21 4Z"/></svg>
+              <span>Default</span>
+              <svg class="icon profile-sort__chevron" aria-hidden="true"><use href="#icon-chevron"></use></svg>
+            </button>
+            <div class="profile-sort__menu" id="profile-sort-menu" role="menu" aria-label="Sort accounts" hidden>
+              <button type="button" role="menuitemradio" aria-checked="true" tabindex="-1" data-sort="default">Default</button>
+              <button type="button" role="menuitemradio" aria-checked="false" tabindex="-1" data-sort="restock:asc">Shop Restock: soonest first</button>
+              <button type="button" role="menuitemradio" aria-checked="false" tabindex="-1" data-sort="restock:desc">Shop Restock: latest first</button>
+              <button type="button" role="menuitemradio" aria-checked="false" tabindex="-1" data-sort="darkMarketRestock:asc">Dark Market Restock: soonest first</button>
+              <button type="button" role="menuitemradio" aria-checked="false" tabindex="-1" data-sort="darkMarketRestock:desc">Dark Market Restock: latest first</button>
+              <button type="button" role="menuitemradio" aria-checked="false" tabindex="-1" data-sort="hatches:desc">Hatches: high to low</button>
+              <button type="button" role="menuitemradio" aria-checked="false" tabindex="-1" data-sort="hatches:asc">Hatches: low to high</button>
+              <button type="button" role="menuitemradio" aria-checked="false" tabindex="-1" data-sort="bubble:desc">Bubbles: high to low</button>
+              <button type="button" role="menuitemradio" aria-checked="false" tabindex="-1" data-sort="bubble:asc">Bubbles: low to high</button>
+              <button type="button" role="menuitemradio" aria-checked="false" tabindex="-1" data-sort="rebirth:desc">Rebirths: high to low</button>
+              <button type="button" role="menuitemradio" aria-checked="false" tabindex="-1" data-sort="rebirth:asc">Rebirths: low to high</button>
+            </div>
+          </div>
+          <details class="profile-display" id="profile-display">
+            <summary class="dashboard-button">Show <svg class="icon profile-sort__chevron" aria-hidden="true"><use href="#icon-chevron"></use></svg></summary>
+            <div class="profile-sort__menu profile-display__menu">
+              <label><input type="checkbox" value="hatches" checked> Hatches</label>
+              <label><input type="checkbox" value="bubble" checked> Bubbles</label>
+              <label><input type="checkbox" value="rebirth" checked> Rebirths</label>
+              <label><input type="checkbox" value="restock" checked> Shop Restock</label>
+              <label><input type="checkbox" value="darkMarketRestock" checked> Dark Market Restock</label>
+            </div>
+          </details>
           <button type="button" class="dashboard-button" id="profile-add">Add account</button>
         </div>
       </div>
       <div class="profile-list" id="profile-list"></div>
       <p class="dashboard-placeholder" id="profile-empty" hidden>Add an account to start tracking stats.</p>
+      <section class="account-card dashboard-card upcoming-restocks" id="overview-restocks" aria-labelledby="overview-restocks-title">
+        <h2 id="overview-restocks-title">Upcoming restocks</h2>
+        <p class="dashboard-placeholder" id="overview-restocks-empty">—</p>
+        <ol id="overview-restocks-list" class="upcoming-restocks__list" hidden></ol>
+      </section>
     </section>
     <div id="profile-dashboard" hidden>
       <header class="profile-header">
@@ -133,11 +155,13 @@
         </div>
         <div class="dashboard-grid" id="metric-inputs"></div>
         <section id="shop-restock" class="account-card dashboard-card dashboard-section__restock" aria-labelledby="restock-heading"></section>
+        <section id="dark-market-restock" class="account-card dashboard-card dashboard-section__restock" aria-labelledby="market-restock-heading"></section>
       </section>
       <section class="dashboard-section" aria-labelledby="results-heading">
         <div class="dashboard-section__heading"><h2 id="results-heading">Estimates</h2></div>
         <div class="dashboard-grid" id="metric-results"></div>
         <section id="shop-results" class="account-card dashboard-card dashboard-section__restock" aria-labelledby="restock-result-heading"></section>
+        <section id="dark-market-results" class="account-card dashboard-card dashboard-section__restock" aria-labelledby="market-restock-result-heading"></section>
       </section>
     </div>
     <dialog class="profile-editor account-card" id="profile-editor" aria-labelledby="profile-editor-title">
