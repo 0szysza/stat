@@ -82,3 +82,20 @@ test("re-adding an archived name after reload restores all stats and its restock
   assert.equal(reloaded.activeId, profile.id);
   assert.equal(reloaded.archivedProfiles.length, 0);
 });
+
+test("sorting keeps addition order for ties and lists missing data last in both directions", async () => {
+  const { orderAccounts } = await import("./profile-state.mjs");
+  const sample = [
+    { name: "No stats", sortValues: {} },
+    { name: "First", sortValues: { bubble: { value: 10, group: 0 }, restock: { value: 200, group: 0 } } },
+    { name: "Same pace", sortValues: { bubble: { value: 10, group: 0 } } },
+    { name: "Total only", sortValues: { bubble: { value: 500, group: 1 } } },
+    { name: "Higher pace", sortValues: { bubble: { value: 20, group: 0 }, restock: { value: 100, group: 0 } } },
+  ];
+  const names = sort => orderAccounts(sample, sort).map(account => account.name);
+  assert.deepEqual(names("bubble:desc"), ["Higher pace", "First", "Same pace", "Total only", "No stats"]);
+  assert.deepEqual(names("bubble:asc"), ["First", "Same pace", "Higher pace", "Total only", "No stats"]);
+  assert.deepEqual(names("restock:asc"), ["Higher pace", "First", "No stats", "Same pace", "Total only"]);
+  assert.deepEqual(names("restock:desc"), ["First", "Higher pace", "No stats", "Same pace", "Total only"]);
+  assert.deepEqual(names("default"), ["No stats", "First", "Same pace", "Total only", "Higher pace"]);
+});

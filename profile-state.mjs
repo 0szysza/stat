@@ -44,6 +44,19 @@ export function archiveProfile(state, profile) {
   return true;
 }
 
+export function orderAccounts(accounts, sort) {
+  if (sort === "default") return accounts;
+  const [metric, direction] = sort.split(":");
+  const sign = direction === "desc" ? -1 : 1;
+  return accounts.toSorted((first, second) => {
+    const left = first.sortValues[metric];
+    const right = second.sortValues[metric];
+    if (!left || !right) return Number(!left) - Number(!right);
+    if (left.group !== right.group) return left.group - right.group;
+    return sign * (Number(left.value > right.value) - Number(left.value < right.value));
+  });
+}
+
 function legacyMode(mode, key) {
   const values = mode?.accounts?.[key];
   if (!values) return undefined;
